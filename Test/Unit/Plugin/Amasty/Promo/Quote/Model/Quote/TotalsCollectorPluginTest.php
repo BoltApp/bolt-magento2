@@ -1,0 +1,83 @@
+<?php
+/**
+ * Bolt magento2 plugin
+ *
+ * NOTICE OF LICENSE
+ *
+ * This source file is subject to the Open Software License (OSL 3.0)
+ * that is bundled with this package in the file LICENSE.txt.
+ * It is also available through the world-wide-web at this URL:
+ * http://opensource.org/licenses/osl-3.0.php
+ *
+ * @category   Bolt
+ * @package    Bolt_Boltpay
+ * @copyright  Copyright (c) 2026 Bolt Financial, Inc (https://www.bolt.com)
+ * @license    http://opensource.org/licenses/osl-3.0.php  Open Software License (OSL 3.0)
+ */
+
+namespace Bolt\Boltpay\Test\Unit\Plugin\Amasty\Promo\Quote\Model\Quote;
+
+use Bolt\Boltpay\Helper\Hook;
+use Bolt\Boltpay\Plugin\Amasty\Promo\Quote\Model\Quote\TotalsCollectorPlugin;
+use Bolt\Boltpay\Test\Unit\BoltTestCase;
+use Magento\Framework\App\State;
+use Magento\Quote\Model\Quote;
+use Magento\Quote\Model\Quote\Address;
+use Magento\Quote\Model\Quote\TotalsCollector;
+
+/**
+ * @coversDefaultClass \Bolt\Boltpay\Plugin\Amasty\Promo\Quote\Model\Quote\TotalsCollectorPlugin
+ */
+class TotalsCollectorPluginTest extends BoltTestCase
+{
+    /** @var TotalsCollectorPlugin */
+    private $plugin;
+
+    /** @var bool */
+    private $fromBolt;
+
+    /** @var bool */
+    private $fromRemoveDiscountHook;
+
+    protected function setUpInternal()
+    {
+        $this->fromBolt = Hook::$fromBolt;
+        $this->fromRemoveDiscountHook = Hook::$is_from_remove_discount_hook;
+
+        $state = $this->getMockBuilder(State::class)->disableOriginalConstructor()->getMock();
+        $this->plugin = new TotalsCollectorPlugin($state);
+    }
+
+    protected function tearDownInternal()
+    {
+        Hook::$fromBolt = $this->fromBolt;
+        Hook::$is_from_remove_discount_hook = $this->fromRemoveDiscountHook;
+    }
+
+    /**
+     * Magento passes the generated Interceptor (a subclass of Amasty's plugin) as $subject.
+     * Writing a property on it from the subclass scope creates a dynamic property, which is
+     * deprecated on PHP 8.2+ and turned into a 500 by Magento's error handler.
+     *
+     * @test
+     * @covers ::beforeAroundCollectAddressTotals
+     */
+    public function beforeAroundCollectAddressTotals_fromRemoveDiscountHook_doesNotCreateDynamicPropertyOnSubject()
+    {
+        Hook::$fromBolt = false;
+        Hook::$is_from_remove_discount_hook = true;
+
+        // A mock is a generated subclass, just like Magento's Interceptor.
+        $subject = $this->getMockBuilder('\Amasty\Promo\Plugin\Quote\Model\Quote\TotalsCollectorPlugin')
+            ->disableOriginalConstructor()
+            ->getMock();
+        $nextSubject = $this->getMockBuilder(TotalsCollector::class)->disableOriginalConstructor()->getMock();
+        $quote = $this->getMockBuilder(Quote::class)->disableOriginalConstructor()->getMock();
+        $address = $this->getMockBuilder(Address::class)->disableOriginalConstructor()->getMock();
+
+        $this->plugin->beforeAroundCollectAddressTotals($subject, $nextSubject, function () {
+        }, $quote, $address);
+
+        static::assertArrayNotHasKey('proceedFlag', get_object_vars($subject));
+    }
+}

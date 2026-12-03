@@ -49,11 +49,9 @@ class TotalsCollectorPlugin
             $address->setData('amastyFreeGiftProcessed', true);
         }
 
-        if (Hook::$is_from_remove_discount_hook) {
-            $proceedFlag = function () use ($subject) {
-                $subject->proceedFlag = false;
-            };
-            $proceedFlag->call($subject);
-        }
+        // Do not write $subject->proceedFlag here. $subject is Magento's generated Interceptor (a subclass of
+        // Amasty's plugin), so Amasty's own proceedFlag is not reachable from its scope and the write only ever
+        // created a dynamic property on the Interceptor that Amasty never read. On PHP 8.2+ that write raises
+        // E_DEPRECATED, which Magento turns into an exception, so every coupon removal from Bolt returned a 500.
     }
 }
