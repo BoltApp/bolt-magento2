@@ -20,6 +20,7 @@ namespace Bolt\Boltpay\Test\Unit\Plugin\Amasty\Promo\Quote\Model\Quote;
 use Bolt\Boltpay\Helper\Hook;
 use Bolt\Boltpay\Plugin\Amasty\Promo\Quote\Model\Quote\TotalsCollectorPlugin;
 use Bolt\Boltpay\Test\Unit\BoltTestCase;
+use Bolt\Boltpay\Test\Unit\TestHelper;
 use Magento\Framework\App\State;
 use Magento\Quote\Model\Quote;
 use Magento\Quote\Model\Quote\Address;
@@ -79,5 +80,44 @@ class TotalsCollectorPluginTest extends BoltTestCase
         }, $quote, $address);
 
         static::assertArrayNotHasKey('proceedFlag', get_object_vars($subject));
+    }
+
+    /**
+     * @test
+     * @dataProvider isWritableFromSubclassProvider
+     * @covers ::isWritableFromSubclass
+     *
+     * @param string $className
+     * @param string $propertyName
+     * @param bool   $expected
+     */
+    public function isWritableFromSubclass_byDeclaration_onlyAllowsInheritableInstanceProperties(
+        $className,
+        $propertyName,
+        $expected
+    ) {
+        static::assertSame(
+            $expected,
+            TestHelper::invokeMethod($this->plugin, 'isWritableFromSubclass', [$className, $propertyName])
+        );
+    }
+
+    /**
+     * Anonymous classes stand in for the ways an Amasty Promo version may declare proceedFlag.
+     * \Exception supplies a real parent with a protected ($message) and a private ($trace) property.
+     *
+     * @return array
+     */
+    public function isWritableFromSubclassProvider()
+    {
+        return [
+            'protected'           => [get_class(new class { protected $proceedFlag = true; }), 'proceedFlag', true],
+            'public'              => [get_class(new class { public $proceedFlag = true; }), 'proceedFlag', true],
+            'private'             => [get_class(new class { private $proceedFlag = true; }), 'proceedFlag', false],
+            'static'              => [get_class(new class { protected static $proceedFlag = true; }), 'proceedFlag', false],
+            'undeclared'          => [get_class(new class { }), 'proceedFlag', false],
+            'inherited protected' => [get_class(new class extends \Exception { }), 'message', true],
+            'parent private'      => [get_class(new class extends \Exception { }), 'trace', false],
+        ];
     }
 }
