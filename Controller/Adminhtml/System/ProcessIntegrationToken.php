@@ -30,6 +30,11 @@ use Bolt\Boltpay\Helper\IntegrationManagement;
 class ProcessIntegrationToken extends Action
 {
     /**
+     * Same permission as the payment configuration section this action is called from
+     */
+    const ADMIN_RESOURCE = 'Magento_Payment::payment';
+
+    /**
      * XML Path for Enable Integration as Bearer
      */
     const CONFIG_PATH_INTEGRATION_BEARER = 'oauth/consumer/enable_integration_as_bearer';
