@@ -38,6 +38,7 @@ use Magento\Framework\UrlInterface as Url;
 use Magento\Framework\App\ResourceConnection;
 use Magento\Framework\Exception\NoSuchEntityException;
 use Magento\Framework\Webapi\Exception as WebapiException;
+use Magento\Framework\Webapi\Rest\Request;
 use Magento\Framework\Webapi\Rest\Response;
 use Magento\Quote\Model\Quote;
 use Magento\Quote\Model\QuoteFactory;
@@ -191,6 +192,11 @@ class OAuthRedirect implements OAuthRedirectInterface
     private $redirect;
 
     /**
+     * @var Request
+     */
+    private $request;
+
+    /**
      * @param Response $response
      * @param DeciderHelper $deciderHelper
      * @param SSOHelper $ssoHelper
@@ -216,6 +222,7 @@ class OAuthRedirect implements OAuthRedirectInterface
      * @param CookieFormKey $cookieFormKey
      * @param Config $config
      * @param RedirectInterface $redirect
+     * @param Request|null $request
      */
     public function __construct(
         Response $response,
@@ -242,8 +249,10 @@ class OAuthRedirect implements OAuthRedirectInterface
         FormKey $formKey,
         CookieFormKey $cookieFormKey,
         Config $config,
-        RedirectInterface $redirect
+        RedirectInterface $redirect,
+        ?Request $request = null
     ) {
+        $this->request = $request ?: \Magento\Framework\App\ObjectManager::getInstance()->get(Request::class);
         $this->response = $response;
         $this->deciderHelper = $deciderHelper;
         $this->ssoHelper = $ssoHelper;
@@ -326,6 +335,11 @@ class OAuthRedirect implements OAuthRedirectInterface
 
         if ($code === '' || $scope === '' || $state === '') {
             $this->bugsnag->notifyError('OAuthRedirect', 'Bad Request');
+            throw new WebapiException(__('Bad Request'), 0, WebapiException::HTTP_BAD_REQUEST);
+        }
+
+        if (!$this->isStartedByStoreOrBolt()) {
+            $this->bugsnag->notifyError('OAuthRedirect', 'Request was not started by this store or by Bolt');
             throw new WebapiException(__('Bad Request'), 0, WebapiException::HTTP_BAD_REQUEST);
         }
 
@@ -515,6 +529,33 @@ class OAuthRedirect implements OAuthRedirectInterface
         $newCustomer->setEmail($payload['email']);
         $newCustomer->setConfirmation(null);
         return $this->customerRepository->save($newCustomer);
+    }
+
+    /**
+     * Bolt creates the state parameter inside its own frame and the store never sees it beforehand, so it
+     * cannot be compared here. What the browser reports about where the request started can be: Bolt logs a
+     * shopper in with a request made by this store's own page, or with a redirect from a Bolt page, and
+     * never from a link somewhere else. Browsers that do not send Sec-Fetch-Site are let through.
+     *
+     * @return bool
+     */
+    private function isStartedByStoreOrBolt()
+    {
+        $site = strtolower((string)$this->request->getHeader('Sec-Fetch-Site'));
+        if (($site !== 'cross-site' && $site !== 'none') || $this->deciderHelper->isSkipSsoRedirectOriginCheck()) {
+            return true;
+        }
+        $refererHost = '.' . parse_url((string)$this->request->getHeader('Referer'), PHP_URL_HOST);
+        $boltUrls = [$this->config->getCdnUrl(), $this->config->getAccountUrl(), $this->config->getApiUrl()];
+        foreach ($boltUrls as $boltUrl) {
+            // connect.boltapp.com and account.boltapp.com both end in boltapp.com
+            $boltHost = explode('.', (string)parse_url((string)$boltUrl, PHP_URL_HOST));
+            $boltDomain = '.' . implode('.', array_slice($boltHost, -2));
+            if ($boltDomain !== '.' && substr($refererHost, -strlen($boltDomain)) === $boltDomain) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
