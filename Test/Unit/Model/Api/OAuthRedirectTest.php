@@ -28,6 +28,7 @@ use Magento\Framework\App\ObjectManager;
 use Magento\Framework\Exception\NoSuchEntityException;
 use Magento\Framework\Webapi\Exception as WebapiException;
 use Magento\TestFramework\Helper\Bootstrap;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 
 /**
@@ -52,6 +53,97 @@ class OAuthRedirectTest extends BoltTestCase
     {
         $this->objectManager = Bootstrap::getObjectManager();
         $this->oAuthRedirect = $this->objectManager->create(OAuthRedirect::class);
+    }
+
+    /**
+     * Makes the request carry the given headers and expects the login to get as far as the code exchange or not
+     *
+     * @param array $headers
+     * @param bool  $reachesCodeExchange
+     */
+    private function loginWithRequestHeaders($headers, $reachesCodeExchange)
+    {
+        TestUtils::saveFeatureSwitch(Definitions::M2_ENABLE_BOLT_SSO, true);
+        $request = $this->createMock(\Magento\Framework\Webapi\Rest\Request::class);
+        $request->method('getHeader')->willReturnCallback(function ($name) use ($headers) {
+            return $headers[$name] ?? false;
+        });
+        TestHelper::setProperty($this->oAuthRedirect, 'request', $request);
+
+        $ssoHelper = $this->createMock(SSOHelper::class);
+        $ssoHelper->method('getOAuthConfiguration')->willReturn(['clientid', 'clientsecret', 'boltpublickey']);
+        $ssoHelper->expects($reachesCodeExchange ? static::once() : static::never())->method('exchangeToken')
+            ->willReturn('stop here');
+        TestHelper::setProperty($this->oAuthRedirect, 'ssoHelper', $ssoHelper);
+
+        $this->expectException(WebapiException::class);
+        $this->expectExceptionMessage($reachesCodeExchange ? 'Internal Server Error' : 'Bad Request');
+        $this->oAuthRedirect->login('code', 'scope', 'state', '');
+    }
+
+    /**
+     * @test
+     * that a redirect the browser reports as started somewhere other than this store or Bolt is refused
+     *
+     * @dataProvider requestsStartedElsewhere
+     */
+    #[Test]
+    #[DataProvider('requestsStartedElsewhere')]
+    public function login_startedElsewhere_isRefusedBeforeTheCodeIsUsed($headers)
+    {
+        $this->loginWithRequestHeaders($headers, false);
+    }
+
+    public static function requestsStartedElsewhere()
+    {
+        return [
+            'link on another site' => [['Sec-Fetch-Site' => 'cross-site', 'Referer' => 'https://example.org/page']],
+            'another site, referer hidden' => [['Sec-Fetch-Site' => 'cross-site']],
+            'look-alike of a Bolt host' => [
+                ['Sec-Fetch-Site' => 'cross-site', 'Referer' => 'https://boltapp.com.example.org/']
+            ],
+            'opened from a mail or chat app' => [['Sec-Fetch-Site' => 'none']],
+        ];
+    }
+
+    /**
+     * @test
+     * that the ways Bolt really starts the redirect, and browsers that report nothing, still get through
+     *
+     * @dataProvider requestsStartedByStoreOrBolt
+     */
+    #[Test]
+    #[DataProvider('requestsStartedByStoreOrBolt')]
+    public function login_startedByStoreOrBolt_reachesTheCodeExchange($headers)
+    {
+        $this->loginWithRequestHeaders($headers, true);
+    }
+
+    public static function requestsStartedByStoreOrBolt()
+    {
+        return [
+            'request made by the store page (Bolt modal)' => [['Sec-Fetch-Site' => 'same-origin']],
+            'store page on a sibling subdomain' => [['Sec-Fetch-Site' => 'same-site']],
+            'redirect from a Bolt page (social login)' => [
+                ['Sec-Fetch-Site' => 'cross-site', 'Referer' => 'https://account.boltapp.com/']
+            ],
+            'browser that sends no Sec-Fetch-Site' => [[]],
+        ];
+    }
+
+    /**
+     * @test
+     * that the off switch lets a redirect started elsewhere through
+     */
+    #[Test]
+    public function login_startedElsewhereWithCheckSwitchedOff_reachesTheCodeExchange()
+    {
+        TestUtils::saveFeatureSwitch(Definitions::M2_SKIP_SSO_REDIRECT_ORIGIN_CHECK, true);
+        try {
+            $this->loginWithRequestHeaders(['Sec-Fetch-Site' => 'none'], true);
+        } finally {
+            TestUtils::saveFeatureSwitch(Definitions::M2_SKIP_SSO_REDIRECT_ORIGIN_CHECK, false);
+        }
     }
 
     /**

@@ -353,6 +353,12 @@ class Definitions
      */
     const M2_DEFAULT_PHONE_COUNTRY_HINT = 'M2_DEFAULT_PHONE_COUNTRY_HINT';
 
+    /**
+     * Off switch for the check that the Bolt SSO redirect was started by the store's own page or by Bolt.
+     * Turn on for a merchant only if a real login path is refused by that check.
+     */
+    const M2_SKIP_SSO_REDIRECT_ORIGIN_CHECK = 'M2_SKIP_SSO_REDIRECT_ORIGIN_CHECK';
+
     const DEFAULT_SWITCH_VALUES = [
         self::M2_SAMPLE_SWITCH_NAME => [
             self::NAME_KEY        => self::M2_SAMPLE_SWITCH_NAME,
@@ -728,6 +734,12 @@ class Definitions
         ],
         self::M2_DEFAULT_PHONE_COUNTRY_HINT => [
             self::NAME_KEY        => self::M2_DEFAULT_PHONE_COUNTRY_HINT,
+            self::VAL_KEY         => true,
+            self::DEFAULT_VAL_KEY => false,
+            self::ROLLOUT_KEY     => 0
+        ],
+        self::M2_SKIP_SSO_REDIRECT_ORIGIN_CHECK => [
+            self::NAME_KEY        => self::M2_SKIP_SSO_REDIRECT_ORIGIN_CHECK,
             self::VAL_KEY         => true,
             self::DEFAULT_VAL_KEY => false,
             self::ROLLOUT_KEY     => 0

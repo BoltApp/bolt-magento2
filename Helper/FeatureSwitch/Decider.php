@@ -310,6 +310,11 @@ class Decider extends AbstractHelper
         return $this->isSwitchEnabled(Definitions::M2_ENABLE_BOLT_SSO);
     }
 
+    public function isSkipSsoRedirectOriginCheck()
+    {
+        return $this->isSwitchEnabled(Definitions::M2_SKIP_SSO_REDIRECT_ORIGIN_CHECK);
+    }
+
     public function isCustomizableOptionsSupport()
     {
         return $this->isSwitchEnabled(Definitions::M2_CUSTOMIZABLE_OPTIONS_SUPPORT);
