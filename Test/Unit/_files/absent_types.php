@@ -100,6 +100,14 @@ namespace Amasty\GiftCard\Model {
     }
 }
 
+namespace Amasty\Promo\Plugin\Quote\Model\Quote {
+    if (!class_exists(TotalsCollectorPlugin::class)) {
+        class TotalsCollectorPlugin
+        {
+        }
+    }
+}
+
 namespace ClassyLlama\AvaTax\Plugin\Model\ResourceModel {
     if (!class_exists(ExtensionAttributesPersistencePlugin::class)) {
         class ExtensionAttributesPersistencePlugin

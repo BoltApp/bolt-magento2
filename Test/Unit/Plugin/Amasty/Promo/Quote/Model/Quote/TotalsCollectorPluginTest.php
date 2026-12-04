@@ -17,6 +17,7 @@
 
 namespace Bolt\Boltpay\Test\Unit\Plugin\Amasty\Promo\Quote\Model\Quote;
 
+use Amasty\Promo\Plugin\Quote\Model\Quote\TotalsCollectorPlugin as AmastyTotalsCollectorPlugin;
 use Bolt\Boltpay\Helper\Hook;
 use Bolt\Boltpay\Plugin\Amasty\Promo\Quote\Model\Quote\TotalsCollectorPlugin;
 use Bolt\Boltpay\Test\Unit\BoltTestCase;
@@ -25,6 +26,8 @@ use Magento\Framework\App\State;
 use Magento\Quote\Model\Quote;
 use Magento\Quote\Model\Quote\Address;
 use Magento\Quote\Model\Quote\TotalsCollector;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Test;
 
 /**
  * @coversDefaultClass \Bolt\Boltpay\Plugin\Amasty\Promo\Quote\Model\Quote\TotalsCollectorPlugin
@@ -63,13 +66,14 @@ class TotalsCollectorPluginTest extends BoltTestCase
      * @test
      * @covers ::beforeAroundCollectAddressTotals
      */
+    #[Test]
     public function beforeAroundCollectAddressTotals_fromRemoveDiscountHook_doesNotCreateDynamicPropertyOnSubject()
     {
         Hook::$fromBolt = false;
         Hook::$is_from_remove_discount_hook = true;
 
         // A mock is a generated subclass, just like Magento's Interceptor.
-        $subject = $this->getMockBuilder('\Amasty\Promo\Plugin\Quote\Model\Quote\TotalsCollectorPlugin')
+        $subject = $this->getMockBuilder(AmastyTotalsCollectorPlugin::class)
             ->disableOriginalConstructor()
             ->getMock();
         $nextSubject = $this->getMockBuilder(TotalsCollector::class)->disableOriginalConstructor()->getMock();
@@ -91,6 +95,8 @@ class TotalsCollectorPluginTest extends BoltTestCase
      * @param string $propertyName
      * @param bool   $expected
      */
+    #[Test]
+    #[DataProvider('isWritableFromSubclassProvider')]
     public function isWritableFromSubclass_byDeclaration_onlyAllowsInheritableInstanceProperties(
         $className,
         $propertyName,
@@ -108,7 +114,7 @@ class TotalsCollectorPluginTest extends BoltTestCase
      *
      * @return array
      */
-    public function isWritableFromSubclassProvider()
+    public static function isWritableFromSubclassProvider()
     {
         return [
             'protected'           => [get_class(new class { protected $proceedFlag = true; }), 'proceedFlag', true],
