@@ -24,6 +24,11 @@ use Bolt\Boltpay\Helper\Bugsnag;
 class DeleteCreditCard extends Action
 {
     /**
+     * Same permission as the customer edit page this action is linked from
+     */
+    const ADMIN_RESOURCE = 'Magento_Customer::manage';
+
+    /**
      * @var \Bolt\Boltpay\Model\CustomerCreditCard
      */
     private $customerCreditCardFactory;

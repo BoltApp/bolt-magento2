@@ -38,6 +38,11 @@ use Bolt\Boltpay\Helper\Bugsnag;
 class Save extends Action
 {
     /**
+     * Same permission the back-office order form needs to load the Bolt cart (Cart\Data)
+     */
+    const ADMIN_RESOURCE = 'Magento_Sales::actions';
+
+    /**
      * @var JsonFactory
      */
     private $resultJsonFactory;

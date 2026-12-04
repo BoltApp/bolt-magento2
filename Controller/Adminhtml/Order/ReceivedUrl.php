@@ -36,6 +36,11 @@ class ReceivedUrl extends Action implements ReceivedUrlInterface
     use ReceivedUrlTrait;
 
     /**
+     * Same permission the back-office order form needs to load the Bolt cart (Cart\Data)
+     */
+    const ADMIN_RESOURCE = 'Magento_Sales::actions';
+
+    /**
      * ReceivedUrl constructor.
      *
      * @param Context         $context
