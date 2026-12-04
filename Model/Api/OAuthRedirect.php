@@ -403,7 +403,7 @@ class OAuthRedirect implements OAuthRedirectInterface
             // The reference parameter is actually the Bolt Parent Quote ID
             if ($reference !== '') {
                 $order = $this->cartHelper->getOrderByQuoteId($reference);
-                if ($order !== false) {
+                if ($order !== false && $this->isShoppersOwn($reference, $order, $customer, $payload)) {
                     $order->setCustomerId($customer->getId());
                     $order->setCustomerFirstname($customer->getFirstname());
                     $order->setCustomerMiddlename($customer->getMiddlename());
@@ -416,7 +416,9 @@ class OAuthRedirect implements OAuthRedirectInterface
                 // The checkout may not have been completed yet, but the user may have logged in via Bolt SSO
                 $quote = $this->cartHelper->getQuoteById($reference);
                 // quote shouldn't be attached to any customer to prevent issues by sso repeated authorization
-                if ($quote !== false && !$quote->getCustomerId()) {
+                if ($quote !== false && !$quote->getCustomerId()
+                    && $this->isShoppersOwn($reference, $quote, $customer, $payload)
+                ) {
                     try {
                         // we should make current customer cart as inactive and use guest cart as customer cart if login from bolt modal
                         $customerActiveQuote = $this->cartRepository->getActiveForCustomer($customer->getId());
@@ -464,6 +466,36 @@ class OAuthRedirect implements OAuthRedirectInterface
             $this->bugsnag->notifyException($e);
             throw new WebapiException(__('Internal Server Error'), 0, WebapiException::HTTP_INTERNAL_ERROR);
         }
+    }
+
+    /**
+     * The reference arrives in the query string, so the order or cart it names is linked to the
+     * customer only when it is theirs: already on their account, the cart in this browser session,
+     * or a guest one under the email Bolt verified for them.
+     *
+     * @param string                            $reference Bolt parent quote id
+     * @param \Magento\Sales\Model\Order|Quote $entity
+     * @param CustomerInterface                 $customer
+     * @param array                             $payload   Bolt id token claims
+     *
+     * @return bool
+     */
+    private function isShoppersOwn($reference, $entity, $customer, $payload)
+    {
+        if ($entity->getCustomerId()) {
+            return $entity->getCustomerId() == $customer->getId();
+        }
+        $checkoutSession = $this->sessionHelper->getCheckoutSession();
+        if ($checkoutSession && (string)$checkoutSession->getQuoteId() === (string)$reference) {
+            return true;
+        }
+        if (!empty($payload['email_verified']) && !empty($payload['email'])
+            && strcasecmp((string)$entity->getCustomerEmail(), (string)$payload['email']) === 0
+        ) {
+            return true;
+        }
+        $this->bugsnag->notifyError('OAuthRedirect', 'reference ' . $reference . ' was not linked to the customer');
+        return false;
     }
 
     /**
