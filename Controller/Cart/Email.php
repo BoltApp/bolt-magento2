@@ -18,6 +18,7 @@
 namespace Bolt\Boltpay\Controller\Cart;
 
 use Magento\Framework\App\Action\Action;
+use Magento\Framework\App\Request\Http as HttpRequest;
 use Magento\Framework\App\Action\Context;
 use Magento\Checkout\Model\Session as CheckoutSession;
 use \Magento\Customer\Model\Session as CustomerSession;
@@ -81,7 +82,9 @@ class Email extends Action
                 throw new LocalizedException(__('Quote does not exist.'));
             }
 
-            $email = $this->getRequest()->getParam('email');
+            $request = $this->getRequest();
+            // the Bolt checkout callbacks post the email, so one in a link or a redirect is ignored
+            $email = $request instanceof HttpRequest && !$request->isPost() ? null : $request->getParam('email');
 
             if (!$email) {
                 throw new LocalizedException(__('No email received.'));

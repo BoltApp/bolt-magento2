@@ -19,6 +19,7 @@ namespace Bolt\Boltpay\Controller\Order;
 
 use Exception;
 use Magento\Framework\App\Action\Action;
+use Magento\Framework\App\Request\Http as HttpRequest;
 use Magento\Framework\App\Action\Context;
 use Magento\Framework\Controller\Result\Json;
 use Magento\Framework\Controller\Result\JsonFactory;
@@ -102,6 +103,10 @@ class Save extends Action
             $sessionQuote = $this->checkoutSession->getQuote();
             // get the transaction reference parameter
             $reference = $this->getRequest()->getParam('reference');
+            // the Bolt checkout callbacks post the reference, so one in a link or a redirect is refused
+            if ($this->getRequest() instanceof HttpRequest && !$this->getRequest()->isPost()) {
+                throw new Exception('Invalid request method.');
+            }
             // call order save and update
             list($quote, $order) = $this->orderHelper->saveUpdateOrder($reference);
 
