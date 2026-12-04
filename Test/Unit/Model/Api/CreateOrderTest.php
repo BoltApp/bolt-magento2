@@ -11,7 +11,7 @@
  *
  * @category   Bolt
  * @package    Bolt_Boltpay
- * @copyright  Copyright (c) 2017-2024 Bolt Financial, Inc (https://www.bolt.com)
+ * @copyright  Copyright (c) 2017-2024 Bolt Financial, Inc (https://www.boltapp.com)
  * @license    http://opensource.org/licenses/osl-3.0.php  Open Software License (OSL 3.0)
  */
 
@@ -39,6 +39,7 @@ use Magento\Store\Api\WebsiteRepositoryInterface;
 use Magento\Store\Model\StoreManagerInterface;
 use Magento\Quote\Model\Quote\Item as QuoteItem;
 use Magento\CatalogInventory\Helper\Data as CatalogInventoryData;
+use PHPUnit\Framework\Attributes\Test;
 
 /**
  * Class CreateOrderTest
@@ -172,6 +173,7 @@ class CreateOrderTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function validateMinimumAmount_valid()
     {
         $quote = TestUtils::createQuote();
@@ -186,6 +188,7 @@ class CreateOrderTest extends BoltTestCase
      *
      * @throws BoltException from tested method
      */
+    #[Test]
     public function validateMinimumAmount_withBackofficeCheckoutType_skipsValidation()
     {
         $quote = TestUtils::createQuote();
@@ -196,6 +199,7 @@ class CreateOrderTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function validateTotalAmount_valid()
     {
         $quote = TestUtils::createQuote(['grand_total' => 74]);
@@ -205,6 +209,7 @@ class CreateOrderTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function validateTotalAmount_invalid()
     {
         $quote = TestUtils::createQuote(['grand_total' => 7402]);
@@ -218,6 +223,7 @@ class CreateOrderTest extends BoltTestCase
      * @test
      * @covers ::execute
      */
+    #[Test]
     public function execute_invalidHookType()
     {
         $this->createOrder->execute(
@@ -246,6 +252,7 @@ class CreateOrderTest extends BoltTestCase
      * @test
      * @covers ::execute
      */
+    #[Test]
     public function execute_emptyOrder()
     {
         $this->createOrder->execute(
@@ -313,6 +320,7 @@ class CreateOrderTest extends BoltTestCase
      * @covers ::validateShippingCost
      * @covers ::validateTotalAmount
      */
+    #[Test]
     public function execute_processNewOrder()
     {
         $this->createRequest([]);
@@ -325,9 +333,8 @@ class CreateOrderTest extends BoltTestCase
         $orderIncrementId = $order->getIncrementId();
 
         $hookHelper = $this->objectManager->create(Hook::class);
-        $orderHelper = $this->getMockBuilder(OrderHelper::class)
+        $orderHelper = $this->getMockBuilderWithMethods(OrderHelper::class, ['prepareQuote','processExistingOrder'])
             ->disableOriginalConstructor()
-            ->setMethods(['prepareQuote','processExistingOrder'])
             ->getMock();
         $orderHelper->expects($this->any())->method('prepareQuote')->willReturn($quote);
         $orderHelper->expects($this->any())->method('processExistingOrder')->willReturn($order);
@@ -336,21 +343,21 @@ class CreateOrderTest extends BoltTestCase
             Hook::class,
             'apiHelper'
         );
-        $apiHelperProperty->setAccessible(true);
+        TestHelper::makeAccessible($apiHelperProperty);
         $apiHelperProperty->setValue($hookHelper, $stubApiHelper);
 
         $hookHelperProperty = new \ReflectionProperty(
             CreateOrder::class,
             'hookHelper'
         );
-        $hookHelperProperty->setAccessible(true);
+        TestHelper::makeAccessible($hookHelperProperty);
         $hookHelperProperty->setValue($this->createOrder, $hookHelper);
 
         $orderHelperProperty = new \ReflectionProperty(
             CreateOrder::class,
             'orderHelper'
         );
-        $orderHelperProperty->setAccessible(true);
+        TestHelper::makeAccessible($orderHelperProperty);
         $orderHelperProperty->setValue($this->createOrder, $orderHelper);
 
         $this->createOrder->execute(
@@ -441,6 +448,7 @@ class CreateOrderTest extends BoltTestCase
      * @covers ::execute
      * @covers ::createOrder
      */
+    #[Test]
     public function execute_webApiException()
     {
         $quote = TestUtils::createQuote();
@@ -544,6 +552,7 @@ class CreateOrderTest extends BoltTestCase
      * @test
      * @covers ::getOrderReference
      */
+    #[Test]
     public function getOrderReference_exception()
     {
         $this->expectException(LocalizedException::class);
@@ -555,6 +564,7 @@ class CreateOrderTest extends BoltTestCase
      * @test
      * @covers ::getDisplayId
      */
+    #[Test]
     public function getDisplayId_exception()
     {
         $this->expectException(LocalizedException::class);
@@ -566,6 +576,7 @@ class CreateOrderTest extends BoltTestCase
      * @test
      * @covers ::getReceivedUrl
      */
+    #[Test]
     public function getReceivedUrl()
     {
         $urlInterface = Bootstrap::getObjectManager()->create(UrlInterface::class);
@@ -581,6 +592,7 @@ class CreateOrderTest extends BoltTestCase
      * @test
      * @covers ::isBackOfficeOrder
      */
+    #[Test]
     public function isBackOfficeOrder_true()
     {
         $quote = TestUtils::createQuote();
@@ -592,6 +604,7 @@ class CreateOrderTest extends BoltTestCase
      * @test
      * @covers ::isBackOfficeOrder
      */
+    #[Test]
     public function isBackOfficeOrder_false()
     {
         $quote = TestUtils::createQuote();
@@ -603,6 +616,7 @@ class CreateOrderTest extends BoltTestCase
      * @test
      * @covers ::loadQuoteData
      */
+    #[Test]
     public function loadQuoteData()
     {
         $quote = TestUtils::createQuote();
@@ -616,6 +630,7 @@ class CreateOrderTest extends BoltTestCase
      * @covers ::getCartItemsFromTransaction
      * @covers ::arrayDiff
      */
+    #[Test]
     public function validateCartItems_exception()
     {
         $quote = TestUtils::createQuote();
@@ -633,6 +648,7 @@ class CreateOrderTest extends BoltTestCase
      * @test
      * @covers ::hasItemErrors
      */
+    #[Test]
     public function hasItemErrors_exception()
     {
         $quoteItem = $this->objectManager->create(QuoteItem::class);
@@ -653,6 +669,7 @@ class CreateOrderTest extends BoltTestCase
      * @covers ::getUnitPriceFromTransaction
      * @covers ::getSkuFromTransaction
      */
+    #[Test]
     public function validateItemPrice_exception()
     {
         $itemSku = self::PRODUCT_SKU;
@@ -673,6 +690,7 @@ class CreateOrderTest extends BoltTestCase
      * @covers ::validateTax
      * @covers ::getTaxAmountFromTransaction
      */
+    #[Test]
     public function validateTax_exception()
     {
         $quote = TestUtils::createQuote();
@@ -690,6 +708,7 @@ class CreateOrderTest extends BoltTestCase
      * @covers ::validateShippingCost
      * @covers ::getShippingAmountFromTransaction
      */
+    #[Test]
     public function validateShippingCost_exception()
     {
         $storeCost = 0;
@@ -711,6 +730,7 @@ class CreateOrderTest extends BoltTestCase
      * @covers ::validateShippingCost
      * @covers ::getShippingAmountFromTransaction
      */
+    #[Test]
     public function validateShippingCost_virtual()
     {
         $quote = TestUtils::createQuote();
@@ -732,6 +752,7 @@ class CreateOrderTest extends BoltTestCase
      * @covers ::validateShippingCost
      * @covers ::getShippingAmountFromTransaction
      */
+    #[Test]
     public function validateShippingCost_virtual_exception()
     {
         $storeCost = 0;

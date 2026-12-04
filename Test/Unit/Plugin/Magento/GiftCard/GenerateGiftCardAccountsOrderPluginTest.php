@@ -11,7 +11,7 @@
  *
  * @category   Bolt
  * @package    Bolt_Boltpay
- * @copyright  Copyright (c) 2017-2023 Bolt Financial, Inc (https://www.bolt.com)
+ * @copyright  Copyright (c) 2017-2023 Bolt Financial, Inc (https://www.boltapp.com)
  * @license    http://opensource.org/licenses/osl-3.0.php  Open Software License (OSL 3.0)
  */
 namespace Bolt\Boltpay\Test\Unit\Plugin\Magento\GiftCard;
@@ -27,6 +27,8 @@ use Magento\Sales\Model\Order;
 use Magento\Framework\Event;
 use PHPUnit_Framework_MockObject_MockObject as MockObject;
 use Magento\TestFramework\Helper\Bootstrap;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Test;
 
 /**
  * Class GenerateGiftCardAccountsOrderPluginTest
@@ -80,8 +82,7 @@ class GenerateGiftCardAccountsOrderPluginTest extends BoltTestCase
         $this->order = $this->objectManager->create(Order::class);
 
         /** @var callable $callback */
-        $this->callback = $callback = $this->getMockBuilder(\stdClass::class)
-            ->setMethods(['__invoke'])->getMock();
+        $this->callback = $callback = $this->getMockBuilderWithMethods(\stdClass::class, ['__invoke'])->getMock();
         $this->proceed = function ($obsrvr) use ($callback) {
             return $callback($obsrvr);
         };
@@ -97,6 +98,7 @@ class GenerateGiftCardAccountsOrderPluginTest extends BoltTestCase
      * @param $orderStatus
      * @param $expects
      */
+    #[DataProvider('methodStatusExpects')]
     public function aroundExecute($paymentMethod, $orderStatus, $expects)
     {
         $this->payment->setMethod($paymentMethod);
@@ -116,6 +118,7 @@ class GenerateGiftCardAccountsOrderPluginTest extends BoltTestCase
      * @test
      * @covers ::aroundExecute
      */
+    #[Test]
     public function aroundExecute_withoutPayment()
     {
         $this->order->setPayment(null);
@@ -126,7 +129,7 @@ class GenerateGiftCardAccountsOrderPluginTest extends BoltTestCase
         $this->plugin->aroundExecute($this->subject, $this->proceed, $this->observer);
     }
 
-    public function methodStatusExpects()
+    public static function methodStatusExpects()
     {
         return [
             [self::OTHER_METHOD, Order::STATE_PENDING_PAYMENT, self::EXPECTS_ONCE],

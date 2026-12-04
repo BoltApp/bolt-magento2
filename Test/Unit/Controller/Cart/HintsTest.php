@@ -11,7 +11,7 @@
  *
  * @category   Bolt
  * @package    Bolt_Boltpay
- * @copyright  Copyright (c) 2017-2023 Bolt Financial, Inc (https://www.bolt.com)
+ * @copyright  Copyright (c) 2017-2023 Bolt Financial, Inc (https://www.boltapp.com)
  * @license    http://opensource.org/licenses/osl-3.0.php  Open Software License (OSL 3.0)
  */
 
@@ -24,6 +24,7 @@ use Bolt\Boltpay\Helper\Cart as CartHelper;
 use Magento\Framework\Controller\Result\Json;
 use Magento\Framework\Controller\Result\JsonFactory;
 use Bolt\Boltpay\Test\Unit\BoltTestCase;
+use PHPUnit\Framework\Attributes\Test;
 
 /**
  * Class HintsTest
@@ -63,14 +64,13 @@ class HintsTest extends BoltTestCase
 
     private function initCurrentMock()
     {
-        $this->currentMock = $this->getMockBuilder(Hints::class)
+        $this->currentMock = $this->getMockBuilderWithMethods(Hints::class, null)
             ->setConstructorArgs([
                 $this->context,
                 $this->resultJsonFactory,
                 $this->bugsnag,
                 $this->cartHelper
             ])
-            ->enableProxyingToOriginalMethods()
             ->getMock();
     }
 
@@ -80,6 +80,7 @@ class HintsTest extends BoltTestCase
      *
      * @covers ::__construct
      */
+    #[Test]
     public function constructor_always_setsInternalProperties()
     {
         $instance = new Hints(
@@ -98,6 +99,7 @@ class HintsTest extends BoltTestCase
      * @test
      * @covers ::execute
      */
+    #[Test]
     public function hintsExecute()
     {
         $hints = [
@@ -139,6 +141,7 @@ class HintsTest extends BoltTestCase
      * @test
      * @covers ::execute
      */
+    #[Test]
     public function hintsExecute_throwException()
     {
         $expected = [

@@ -11,7 +11,7 @@
  *
  * @category   Bolt
  * @package    Bolt_Boltpay
- * @copyright  Copyright (c) 2024 Bolt Financial, Inc (https://www.bolt.com)
+ * @copyright  Copyright (c) 2024 Bolt Financial, Inc (https://www.boltapp.com)
  * @license    http://opensource.org/licenses/osl-3.0.php  Open Software License (OSL 3.0)
  */
 
@@ -53,6 +53,7 @@ use Magento\Framework\App\CacheInterface;
 use Bolt\Boltpay\Model\EventsForThirdPartyModules;
 use Magento\Catalog\Model\Product;
 use Bolt\Boltpay\Helper\FeatureSwitch\Decider;
+use PHPUnit\Framework\Attributes\Test;
 
 /**
  * Class UpdateCartCommonTest
@@ -230,7 +231,7 @@ class UpdateCartCommonTest extends BoltTestCase
         $this->stockStateInterface = $this->createMock(StockStateInterface::class);
         $this->featureSwitches = $this->createMock(Decider::class);
 
-        $this->updateCartContext = $this->getMockBuilder(UpdateCartContext::class)
+        $this->updateCartContext = $this->getMockBuilderWithMethods(UpdateCartContext::class, null)
             ->setConstructorArgs(
                 [
                     $this->request,
@@ -260,27 +261,14 @@ class UpdateCartCommonTest extends BoltTestCase
                     $this->cache
                 ]
             )
-            ->enableProxyingToOriginalMethods()
             ->getMock();
     }
 
-    private function initCurrentMock(
-        $mockedMethods = [],
-        $callOriginalConstructor = true,
-        $callOriginalClone = true,
-        $callAutoload = true,
-        $cloneArguments = false
-    ) {
-        $this->currentMock = $this->getMockForAbstractClass(
-            UpdateCartCommon::class,
-            [$this->updateCartContext],
-            '',
-            $callOriginalConstructor,
-            $callOriginalClone,
-            $callAutoload,
-            $mockedMethods,
-            $cloneArguments
-        );
+    private function initCurrentMock($mockedMethods = [])
+    {
+        $this->currentMock = $this->getMockBuilderForAbstractClass(UpdateCartCommon::class, $mockedMethods)
+            ->setConstructorArgs([$this->updateCartContext])
+            ->getMock();
     }
     
     /**
@@ -298,8 +286,7 @@ class UpdateCartCommonTest extends BoltTestCase
             'getId', 'getBoltParentQuoteId', 'getStoreId', 'getQuoteCurrencyCode'
         ], $methods);
 
-        $quote = $this->getMockBuilder(Quote::class)
-            ->setMethods($quoteMethods)
+        $quote = $this->getMockBuilderWithMethods(Quote::class, $quoteMethods)
             ->disableOriginalConstructor()
             ->getMock();
         $quote->method('getId')
@@ -318,7 +305,7 @@ class UpdateCartCommonTest extends BoltTestCase
      */
     private function setAddressSetUp()
     {
-        $quoteAddressMock = $this->createPartialMock(
+        $quoteAddressMock = $this->createPartialMockWithMethods(
             Address::class,
             [
                 'setShouldIgnoreValidation',
@@ -352,6 +339,7 @@ class UpdateCartCommonTest extends BoltTestCase
      *
      * @covers ::__construct
      */
+    #[Test]
     public function constructor_always_setsInternalProperties()
     {
         $this->initCurrentMock();
@@ -419,6 +407,7 @@ class UpdateCartCommonTest extends BoltTestCase
      *
      * @covers ::preProcessWebhook
      */
+    #[Test]
     public function preProcessWebhook()
     {
         $this->initCurrentMock();
@@ -437,6 +426,7 @@ class UpdateCartCommonTest extends BoltTestCase
      *
      * @covers ::validateQuote
      */
+    #[Test]
     public function validateQuote_parentQuoteIdEmpty_throwsException()
     {
         $this->initCurrentMock();
@@ -460,6 +450,7 @@ class UpdateCartCommonTest extends BoltTestCase
      *
      * @covers ::validateQuote
      */
+    #[Test]
     public function validateQuote_orderAlreadyCreated_throwsException()
     {
         $this->initCurrentMock();
@@ -494,6 +485,7 @@ class UpdateCartCommonTest extends BoltTestCase
      *
      * @covers ::validateQuote
      */
+    #[Test]
     public function validateQuote_immutableQuoteNotExist_throwsException()
     {
         $this->initCurrentMock();
@@ -514,6 +506,7 @@ class UpdateCartCommonTest extends BoltTestCase
      *
      * @covers ::validateQuote
      */
+    #[Test]
     public function validateQuote_immutableQuoteNoItem_throwsException()
     {
         $this->initCurrentMock();
@@ -553,6 +546,7 @@ class UpdateCartCommonTest extends BoltTestCase
      *
      * @covers ::validateQuote
      */
+    #[Test]
     public function validateQuote_allWork_returnQuotes()
     {
         $this->initCurrentMock();
@@ -588,6 +582,7 @@ class UpdateCartCommonTest extends BoltTestCase
      *
      * @covers ::validateQuote
      */
+    #[Test]
     public function validateQuote_hasException_throwsException()
     {
         $this->initCurrentMock();
@@ -605,6 +600,7 @@ class UpdateCartCommonTest extends BoltTestCase
      *
      * @covers ::setShipment
      */
+    #[Test]
     public function setShipment()
     {
         $this->initCurrentMock();
@@ -663,6 +659,7 @@ class UpdateCartCommonTest extends BoltTestCase
      * @covers ::updateTotals
      *
      */
+    #[Test]
     public function updateTotals_always_collectsTotalsAndSavesTheQuote()
     {
         $this->initCurrentMock();
@@ -692,12 +689,12 @@ class UpdateCartCommonTest extends BoltTestCase
      * @covers ::getCartItems
      *
      */
+    #[Test]
     public function getCartItems_returnItemsWithProperties()
     {
         $this->initCurrentMock();
         
-        $quoteItem = $this->getMockBuilder(\Magento\Quote\Model\Quote\Item::class)
-            ->setMethods(['getProductId', 'getQty', 'getId', 'getSku', 'getCalculationPrice', 'getProduct'])
+        $quoteItem = $this->getMockBuilderWithMethods(\Magento\Quote\Model\Quote\Item::class, ['getProductId', 'getQty', 'getId', 'getSku', 'getCalculationPrice', 'getProduct'])
             ->disableOriginalConstructor()
             ->getMock();
         $quoteItem->method('getProductId')->willReturn(100);
@@ -758,6 +755,7 @@ class UpdateCartCommonTest extends BoltTestCase
      * @covers ::updateSession
      *
      */
+    #[Test]
     public function updateSession()
     {
         $this->initCurrentMock();
@@ -785,6 +783,7 @@ class UpdateCartCommonTest extends BoltTestCase
      * @covers ::createPayloadForVirtualQuote
      *
      */
+    #[Test]
     public function createPayloadForVirtualQuote()
     {
         $this->initCurrentMock();

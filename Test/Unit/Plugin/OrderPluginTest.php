@@ -11,7 +11,7 @@
  *
  * @category   Bolt
  * @package    Bolt_Boltpay
- * @copyright  Copyright (c) 2017-2023 Bolt Financial, Inc (https://www.bolt.com)
+ * @copyright  Copyright (c) 2017-2023 Bolt Financial, Inc (https://www.boltapp.com)
  * @license    http://opensource.org/licenses/osl-3.0.php  Open Software License (OSL 3.0)
  */
 namespace Bolt\Boltpay\Test\Unit\Plugin;
@@ -24,6 +24,8 @@ use Bolt\Boltpay\Helper\Order as OrderHelper;
 use Bolt\Boltpay\Model\Payment as BoltPayment;
 use Bolt\Boltpay\Test\Unit\TestHelper;
 use Magento\TestFramework\Helper\Bootstrap;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Test;
 
 /**
  * @coversDefaultClass \Bolt\Boltpay\Plugin\OrderPlugin
@@ -64,8 +66,7 @@ class OrderPluginTest extends BoltTestCase
         $this->plugin = $this->objectManager->create(OrderPlugin::class);
 
         /** @var callable $callback */
-        $this->callback = $callback = $this->getMockBuilder(\stdClass::class)
-            ->setMethods(['__invoke'])->getMock();
+        $this->callback = $callback = $this->getMockBuilderWithMethods(\stdClass::class, ['__invoke'])->getMock();
         $this->proceed = function () use ($callback) {
             return $callback();
         };
@@ -75,6 +76,7 @@ class OrderPluginTest extends BoltTestCase
      * @test
      * @covers ::beforeSetState
      */
+    #[Test]
     public function beforeSetState_withoutPayment()
     {
         $order = $this->objectManager->create(Order::class);
@@ -86,6 +88,7 @@ class OrderPluginTest extends BoltTestCase
      * @test
      * @covers ::beforeSetState
      */
+    #[Test]
     public function beforeSetState_withPaymentMethodIsNotBoltPay()
     {
         $order = $this->objectManager->create(Order::class);
@@ -106,6 +109,8 @@ class OrderPluginTest extends BoltTestCase
      * @param $stateParameter
      * @param $expected
      */
+    #[Test]
+    #[DataProvider('dataProvider_beforeSetState_withPaymentMethodIsBoltPay')]
     public function beforeSetState_withPaymentMethodIsBoltPay($orderState, $stateParameter, $expected)
     {
         $order = $this->objectManager->create(Order::class);
@@ -117,7 +122,7 @@ class OrderPluginTest extends BoltTestCase
         $this->assertEquals($expected, $result);
     }
 
-    public function dataProvider_beforeSetState_withPaymentMethodIsBoltPay()
+    public static function dataProvider_beforeSetState_withPaymentMethodIsBoltPay()
     {
         return [
             ['', OrderHelper::BOLT_ORDER_STATE_NEW, [Order::STATE_NEW]],
@@ -132,6 +137,7 @@ class OrderPluginTest extends BoltTestCase
      * @test
      * @covers ::beforeSetState
      */
+    #[Test]
     public function beforeSetState_withRechargedOrder()
     {
         $order = $this->objectManager->create(Order::class);
@@ -148,6 +154,7 @@ class OrderPluginTest extends BoltTestCase
      * @test
      * @covers ::beforeSetStatus
      */
+    #[Test]
     public function beforeSetStatus_withoutPayment()
     {
         $order = $this->objectManager->create(Order::class);
@@ -159,6 +166,7 @@ class OrderPluginTest extends BoltTestCase
      * @test
      * @covers ::beforeSetStatus
      */
+    #[Test]
     public function beforeSetStatus_withPaymentMethodIsNotBoltPay()
     {
         $order = $this->objectManager->create(Order::class);
@@ -179,12 +187,14 @@ class OrderPluginTest extends BoltTestCase
      * @param $orderStatus
      * @param $expected
      */
+    #[Test]
+    #[DataProvider('dataProvider_beforeSetStatus_withPaymentMethodIsBoltPay')]
     public function beforeSetStatus_withPaymentMethodIsBoltPay($stateDefaultStatus, $statusParameter, $orderStatus, $expected)
     {
-        $order = $this->createPartialMock(Order::class, [
+        $order = $this->createPartialMockWithMethods(Order::class, [
             'getPayment', 'getConfig', 'getStateDefaultStatus', 'getStatus',
         ]);
-        $payment = $this->createPartialMock(Payment::class, ['getMethod']);
+        $payment = $this->createPartialMockWithMethods(Payment::class, ['getMethod']);
         $order->expects(self::exactly(2))->method('getPayment')->willReturn($payment);
         $payment->expects(self::once())->method('getMethod')->willReturn('boltpay');
         $order->expects(self::any())->method('getConfig')->willReturnSelf();
@@ -194,7 +204,7 @@ class OrderPluginTest extends BoltTestCase
         $this->assertEquals($expected, $result);
     }
 
-    public function dataProvider_beforeSetStatus_withPaymentMethodIsBoltPay()
+    public static function dataProvider_beforeSetStatus_withPaymentMethodIsBoltPay()
     {
         return [
             [Order::STATE_NEW, OrderHelper::BOLT_ORDER_STATUS_PENDING, '', [Order::STATE_NEW]],
@@ -211,6 +221,8 @@ class OrderPluginTest extends BoltTestCase
      * @dataProvider dataProvider_aroundPlace_noProceedCallbackCalled
      * @covers ::aroundPlace
      */
+    #[Test]
+    #[DataProvider('dataProvider_aroundPlace_noProceedCallbackCalled')]
     public function aroundPlace_ifPaymentMethodIsBoltPayAndNoAppropriateOrderState_noProceedCallbackCalled($orderState)
     {
         $order = $this->objectManager->create(Order::class);
@@ -224,7 +236,7 @@ class OrderPluginTest extends BoltTestCase
 
     }
 
-    public function dataProvider_aroundPlace_noProceedCallbackCalled()
+    public static function dataProvider_aroundPlace_noProceedCallbackCalled()
     {
         return [
             [null],
@@ -237,6 +249,8 @@ class OrderPluginTest extends BoltTestCase
      * @dataProvider dataProvider_aroundPlace_noBoltPayment
      * @covers ::aroundPlace
      */
+    #[Test]
+    #[DataProvider('dataProvider_aroundPlace_noBoltPayment')]
     public function aroundPlace_ifNotBoltPayment_proceedCallbackCalled($paymentMethod)
     {
         $order = $this->objectManager->create(Order::class);
@@ -248,7 +262,7 @@ class OrderPluginTest extends BoltTestCase
         $this->plugin->aroundPlace($order, $this->proceed);
     }
 
-    public function dataProvider_aroundPlace_noBoltPayment()
+    public static function dataProvider_aroundPlace_noBoltPayment()
     {
         return [
             [null],
@@ -260,10 +274,11 @@ class OrderPluginTest extends BoltTestCase
      * @test
      * @covers ::aroundPlace
      */
+    #[Test]
     public function aroundPlace_ifBoltPaymentAndStateNew_proceedCallbackCalled()
     {
-        $order = $this->createPartialMock(Order::class, ['getPayment', 'getState']);
-        $payment = $this->createPartialMock(Payment::class, ['getMethod']);
+        $order = $this->createPartialMockWithMethods(Order::class, ['getPayment', 'getState']);
+        $payment = $this->createPartialMockWithMethods(Payment::class, ['getMethod']);
         $payment->method('getMethod')->willReturn('other_method');
         $order->method('getPayment')->willReturn($payment);
         $order->method('getState')->willReturn(Order::STATE_NEW);
@@ -275,6 +290,7 @@ class OrderPluginTest extends BoltTestCase
      * @test
      * @covers ::afterPlace
      */
+    #[Test]
     public function afterPlace_ifNotBoltPayment_setStateNotCalled()
     {
         $subjectParameter = $this->objectManager->create(Order::class);
@@ -292,6 +308,7 @@ class OrderPluginTest extends BoltTestCase
      * @test
      * @covers ::afterPlace
      */
+    #[Test]
     public function afterPlace_ifBoltPaymentAndNoStateSet_setStateIsCalled()
     {
         $subjectParameter = $this->objectManager->create(Order::class);
@@ -309,10 +326,11 @@ class OrderPluginTest extends BoltTestCase
      * @test
      * @covers ::afterSetState
      */
+    #[Test]
     public function afterSetState_ifNotBoltPayment_orderPlaceNotCalled()
     {
-        $order = $this->createPartialMock(Order::class, ['getPayment', 'getState', 'place',]);
-        $payment = $this->createPartialMock(Payment::class, ['getMethod']);
+        $order = $this->createPartialMockWithMethods(Order::class, ['getPayment', 'getState', 'place',]);
+        $payment = $this->createPartialMockWithMethods(Payment::class, ['getMethod']);
         $payment->method('getMethod')->willReturn('other_method');
         $order->method('getPayment')->willReturn($payment);
         $order->method('getState');
@@ -326,10 +344,11 @@ class OrderPluginTest extends BoltTestCase
      * @test
      * @covers ::afterSetState
      */
+    #[Test]
     public function afterSetState_ifBoltPaymentAndOrderStateNotNew_orderPlaceNotCalled()
     {
-        $order = $this->createPartialMock(Order::class, ['getPayment', 'getState', 'place',]);
-        $payment = $this->createPartialMock(Payment::class, ['getMethod']);
+        $order = $this->createPartialMockWithMethods(Order::class, ['getPayment', 'getState', 'place',]);
+        $payment = $this->createPartialMockWithMethods(Payment::class, ['getMethod']);
         $payment->method('getMethod')->willReturn(BoltPayment::METHOD_CODE);
         $order->method('getPayment')->willReturn($payment);
         $order->method('getState')->willReturn('other_state');
@@ -343,10 +362,11 @@ class OrderPluginTest extends BoltTestCase
      * @test
      * @covers ::afterSetState
      */
+    #[Test]
     public function afterSetState_ifBoltPaymentAndOrderStateNewAndOldOrderStateNotPendingPayment_orderPlaceNotCalled()
     {
-        $order = $this->createPartialMock(Order::class, ['getPayment', 'getState', 'place',]);
-        $payment = $this->createPartialMock(Payment::class, ['getMethod']);
+        $order = $this->createPartialMockWithMethods(Order::class, ['getPayment', 'getState', 'place',]);
+        $payment = $this->createPartialMockWithMethods(Payment::class, ['getMethod']);
         $payment->method('getMethod')->willReturn(BoltPayment::METHOD_CODE);
         $order->method('getPayment')->willReturn($payment);
         $order->method('getState')->willReturn(Order::STATE_NEW);
@@ -361,10 +381,11 @@ class OrderPluginTest extends BoltTestCase
      * @test
      * @covers ::afterSetState
      */
+    #[Test]
     public function afterSetState_ifBoltPaymentAndOrderStateNewAndOldOrderStatePendingPayment_orderPlaceCalled()
     {
-        $order = $this->createPartialMock(Order::class, ['getPayment', 'getState', 'place',]);
-        $payment = $this->createPartialMock(Payment::class, ['getMethod']);
+        $order = $this->createPartialMockWithMethods(Order::class, ['getPayment', 'getState', 'place',]);
+        $payment = $this->createPartialMockWithMethods(Payment::class, ['getMethod']);
         $payment->expects(self::once())->method('getMethod')->willReturn(BoltPayment::METHOD_CODE);
         $order->expects(self::exactly(2))->method('getPayment')->willReturn($payment);
         $order->expects(self::once())->method('getState')->willReturn(Order::STATE_NEW);
@@ -378,6 +399,7 @@ class OrderPluginTest extends BoltTestCase
      * @test
      * @covers ::beforeSetStatus
      */
+    #[Test]
     public function beforeSetStatus_withRechargedOrder()
     {
         $order = $this->objectManager->create(Order::class);

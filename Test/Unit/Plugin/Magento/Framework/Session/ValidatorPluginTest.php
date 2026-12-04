@@ -11,7 +11,7 @@
  *
  * @category   Bolt
  * @package    Bolt_Boltpay
- * @copyright  Copyright (c) 2017-2023 Bolt Financial, Inc (https://www.bolt.com)
+ * @copyright  Copyright (c) 2017-2023 Bolt Financial, Inc (https://www.boltapp.com)
  * @license    http://opensource.org/licenses/osl-3.0.php  Open Software License (OSL 3.0)
  */
 
@@ -25,6 +25,7 @@ use Magento\TestFramework\Helper\Bootstrap;
 use Magento\Framework\Session\Validator;
 use Magento\Framework\Session\SessionManager;
 use Magento\Store\Model\StoreManagerInterface;
+use PHPUnit\Framework\Attributes\Test;
 
 /**
  * Class ValidatorPluginTest
@@ -55,8 +56,7 @@ class ValidatorPluginTest extends BoltTestCase
         $this->plugin = $this->objectManager->create(ValidatorPlugin::class);
         $this->sessionManager = $this->objectManager->create(SessionManager::class);
         /** @var callable $callback */
-        $this->callback = $callback = $this->getMockBuilder(\stdClass::class)
-            ->setMethods(['__invoke'])->getMock();
+        $this->callback = $callback = $this->getMockBuilderWithMethods(\stdClass::class, ['__invoke'])->getMock();
         $this->proceed = function ($obsrvr) use ($callback) {
             return $callback($obsrvr);
         };
@@ -66,6 +66,7 @@ class ValidatorPluginTest extends BoltTestCase
      * @test
      * @covers ::aroundValidate
      */
+    #[Test]
     public function aroundValidate_callOriginalMethod()
     {
         $validatorObject = $this->objectManager->create(Validator::class);
@@ -77,6 +78,7 @@ class ValidatorPluginTest extends BoltTestCase
      * @test
      * @covers ::aroundValidate
      */
+    #[Test]
     public function aroundValidate_ifRequestIsNotFromBolt_callOriginalMethod()
     {
         Hook::$fromBolt = false;
@@ -100,6 +102,7 @@ class ValidatorPluginTest extends BoltTestCase
      * @test
      * @covers ::aroundValidate
      */
+    #[Test]
     public function aroundValidate_ifRequestIsNotFromBolt_NotCallOriginalMethod()
     {
         $validatorObject = $this->objectManager->create(Validator::class);

@@ -11,13 +11,14 @@
  *
  * @category   Bolt
  * @package    Bolt_Boltpay
- * @copyright  Copyright (c) 2017-2024 Bolt Financial, Inc (https://www.bolt.com)
+ * @copyright  Copyright (c) 2017-2024 Bolt Financial, Inc (https://www.boltapp.com)
  * @license    http://opensource.org/licenses/osl-3.0.php  Open Software License (OSL 3.0)
  */
 
 namespace Bolt\Boltpay\Test\Unit\Model\Api\Data;
 
 use Bolt\Boltpay\Test\Unit\BoltTestCase;
+use PHPUnit\Framework\Attributes\Test;
 
 /**
  * Class ShippingTaxTest
@@ -40,6 +41,7 @@ class ShippingTaxTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function setAndGetAmount()
     {
         $this->shippingTax->setAmount(self::TAX_AMOUNT);

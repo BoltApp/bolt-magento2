@@ -11,7 +11,7 @@
  *
  * @category   Bolt
  * @package    Bolt_Boltpay
- * @copyright  Copyright (c) 2017-2023 Bolt Financial, Inc (https://www.bolt.com)
+ * @copyright  Copyright (c) 2017-2023 Bolt Financial, Inc (https://www.boltapp.com)
  * @license    http://opensource.org/licenses/osl-3.0.php  Open Software License (OSL 3.0)
  */
 
@@ -32,6 +32,7 @@ use Bolt\Boltpay\Test\Unit\BoltTestCase;
 use PHPUnit_Framework_MockObject_MockObject as MockObject;
 use Magento\TestFramework\Helper\Bootstrap;
 use Magento\Framework\TestFramework\Unit\Helper\ObjectManager;
+use PHPUnit\Framework\Attributes\Test;
 
 /**
  * Class EmailTest
@@ -94,6 +95,7 @@ class EmailTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function execute_quoteDoesNotExist()
     {
         $bugsnag = $this->createMock(Bugsnag::class);
@@ -106,6 +108,7 @@ class EmailTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function execute_noQuoteId()
     {
         $bugsnag = $this->createMock(Bugsnag::class);
@@ -119,6 +122,7 @@ class EmailTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function execute_noEmail()
     {
         $quote = TestUtils::createQuote();
@@ -136,6 +140,7 @@ class EmailTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function execute_invalidEmail()
     {
         $invalidEmail = 'invalidemail';
@@ -148,7 +153,7 @@ class EmailTest extends BoltTestCase
         $request->setParams(['email' => $invalidEmail]);
 
         $exception = new LocalizedException(__('Invalid email: %1', $invalidEmail));
-        $bugsnag = $this->createPartialMock(Bugsnag::class,['notifyException']);
+        $bugsnag = $this->createPartialMockWithMethods(Bugsnag::class,['notifyException']);
         $bugsnag->expects($this->once())->method('notifyException')->with($this->equalTo($exception));
 
         TestHelper::setProperty($this->email, 'bugsnag', $bugsnag);
@@ -160,6 +165,7 @@ class EmailTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function execute_happyPath()
     {
         $validEmail = 'integration@bolt.com';

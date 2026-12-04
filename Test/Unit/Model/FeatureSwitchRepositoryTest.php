@@ -11,7 +11,7 @@
  *
  * @category   Bolt
  * @package    Bolt_Boltpay
- * @copyright  Copyright (c) 2017-2024 Bolt Financial, Inc (https://www.bolt.com)
+ * @copyright  Copyright (c) 2017-2024 Bolt Financial, Inc (https://www.boltapp.com)
  * @license    http://opensource.org/licenses/osl-3.0.php  Open Software License (OSL 3.0)
  */
 
@@ -22,6 +22,7 @@ use Bolt\Boltpay\Model\FeatureSwitch;
 use Bolt\Boltpay\Test\Unit\BoltTestCase;
 use Magento\TestFramework\Helper\Bootstrap;
 use Magento\Framework\Exception\NoSuchEntityException;
+use PHPUnit\Framework\Attributes\Test;
 
 class FeatureSwitchRepositoryTest extends BoltTestCase
 {
@@ -36,6 +37,7 @@ class FeatureSwitchRepositoryTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function getByName_switchExists()
     {
         
@@ -48,6 +50,7 @@ class FeatureSwitchRepositoryTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function getByName_switchDoesNotExists()
     {
         
@@ -64,6 +67,7 @@ class FeatureSwitchRepositoryTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function upsertByName_shouldOverrideData()
     {
         

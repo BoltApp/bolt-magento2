@@ -11,7 +11,7 @@
  *
  * @category   Bolt
  * @package    Bolt_Boltpay
- * @copyright  Copyright (c) 2017-2024 Bolt Financial, Inc (https://www.bolt.com)
+ * @copyright  Copyright (c) 2017-2024 Bolt Financial, Inc (https://www.boltapp.com)
  * @license    http://opensource.org/licenses/osl-3.0.php  Open Software License (OSL 3.0)
  */
 
@@ -36,6 +36,7 @@ use Magento\Framework\Encryption\EncryptorInterface;
 use Magento\Store\Api\WebsiteRepositoryInterface;
 use Magento\Store\Model\StoreManagerInterface;
 use Bolt\Boltpay\Model\ErrorResponse;
+use PHPUnit\Framework\Attributes\Test;
 
 /**
  * Class ShippingMethodsTest
@@ -191,6 +192,7 @@ class ShippingMethodsTest extends BoltTestCase
      * @covers ::getShippingMethods
      * @test
      */
+    #[Test]
     public function getShippingMethods_emptyQuote()
     {
         $cart = [
@@ -211,9 +213,10 @@ class ShippingMethodsTest extends BoltTestCase
      * @test
      * @covers ::getShippingMethods
      */
+    #[Test]
     public function getShippingMethods_fullAddressData()
     {
-        $shippingMethodMock = $this->createPartialMock(
+        $shippingMethodMock = $this->createPartialMockWithMethods(
             ShippingMethods::class,
             ['getShippingAndTax']
         );
@@ -238,7 +241,7 @@ class ShippingMethodsTest extends BoltTestCase
             'street_address1' => "228 5th Avenue",
             'street_address2' => "",
         ];
-        $metricsClient = $this->createPartialMock(
+        $metricsClient = $this->createPartialMockWithMethods(
             MetricsClient::class,
             ['getCurrentTime','processMetric']
         );
@@ -271,6 +274,7 @@ class ShippingMethodsTest extends BoltTestCase
      * @test
      * @covers ::getShippingMethods
      */
+    #[Test]
     public function getShippingMethods_webApiException()
     {
         $quote = TestUtils::createQuote();
@@ -298,6 +302,7 @@ class ShippingMethodsTest extends BoltTestCase
      * @covers ::getShippingMethods
      * @test
      */
+    #[Test]
     public function getShippingMethods_mismatch()
     {
         $this->createRequest([]);
@@ -332,14 +337,14 @@ class ShippingMethodsTest extends BoltTestCase
             HookHelper::class,
             'apiHelper'
         );
-        $apiHelperProperty->setAccessible(true);
+        TestHelper::makeAccessible($apiHelperProperty);
         $apiHelperProperty->setValue($hookHelper, $stubApiHelper);
 
         $hookHelperProperty = new \ReflectionProperty(
             ShippingMethods::class,
             'hookHelper'
         );
-        $hookHelperProperty->setAccessible(true);
+        TestHelper::makeAccessible($hookHelperProperty);
         $hookHelperProperty->setValue($this->shippingMethod, $hookHelper);
         $this->assertNull($this->shippingMethod->getShippingMethods($cart, $shipping_address));
         $response = json_decode(TestHelper::getProperty($this->shippingMethod, 'response')->getBody(), true);
@@ -358,6 +363,7 @@ class ShippingMethodsTest extends BoltTestCase
      * @test
      * @covers ::throwUnknownQuoteIdException
      */
+    #[Test]
     public function throwUnknownQuoteIdException()
     {
         $this->expectException(LocalizedException::class);
@@ -373,6 +379,7 @@ class ShippingMethodsTest extends BoltTestCase
      * @test
      * @covers ::applyExternalQuoteData
      */
+    #[Test]
     public function applyExternalQuoteData_thirdPartyRewards()
     {
         $amRewardsPoint = 100;
@@ -389,13 +396,13 @@ class ShippingMethodsTest extends BoltTestCase
      * @covers ::doesDiscountApplyToShipping
      * @throws \ReflectionException
      */
+    #[Test]
     public function doesDiscountApplyToShipping()
     {
         $quote = TestUtils::createQuote();
         $quote->setAppliedRuleIds('1');
-        $ruleFactory = $this->getMockBuilder(\Magento\SalesRule\Model\RuleFactory::class)
+        $ruleFactory = $this->getMockBuilderWithMethods(\Magento\SalesRule\Model\RuleFactory::class, ['create','load','getApplyToShipping'])
             ->disableOriginalConstructor()
-            ->setMethods(['create','load','getApplyToShipping'])
             ->getMock();
         $ruleFactory->method('create')->willReturnSelf();
         $ruleFactory->method('load')->willReturnSelf();
@@ -404,7 +411,7 @@ class ShippingMethodsTest extends BoltTestCase
             ShippingMethods::class,
             'ruleFactory'
         );
-        $shippingMethod->setAccessible(true);
+        TestHelper::makeAccessible($shippingMethod);
         $shippingMethod->setValue($this->shippingMethod, $ruleFactory);
         $this->assertTrue(
             self::invokeInaccessibleMethod(
@@ -419,6 +426,7 @@ class ShippingMethodsTest extends BoltTestCase
      * @test
      * @covers ::getShippingOptions
      */
+    #[Test]
     public function getShippingOptions_error()
     {
         $quote = TestUtils::createQuote();
@@ -447,6 +455,7 @@ class ShippingMethodsTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function getShippingOptions_virtual()
     {
         $quote = TestUtils::createQuote();
@@ -474,6 +483,7 @@ class ShippingMethodsTest extends BoltTestCase
      * @test
      * @covers ::checkCartItems
      */
+    #[Test]
     public function checkCartItems_noQuoteItems()
     {
         $quote = TestUtils::createQuote();
@@ -498,6 +508,7 @@ class ShippingMethodsTest extends BoltTestCase
      * @test
      * @covers ::checkCartItems
      */
+    #[Test]
     public function checkCartItems_totalsMismatch()
     {
         $quote = TestUtils::createQuote();
@@ -532,6 +543,7 @@ class ShippingMethodsTest extends BoltTestCase
      * @test
      * @covers ::checkCartItems
      */
+    #[Test]
     public function checkCartItems_quantityMismatch()
     {
         $quote = TestUtils::createQuote();
@@ -579,7 +591,7 @@ class ShippingMethodsTest extends BoltTestCase
         }
 
         $method = new \ReflectionMethod($class, $method);
-        $method->setAccessible(true);
+        TestHelper::makeAccessible($method);
 
         return $method->invokeArgs($object, $args);
     }

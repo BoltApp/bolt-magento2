@@ -11,7 +11,7 @@
  *
  * @category   Bolt
  * @package    Bolt_Boltpay
- * @copyright  Copyright (c) 2017-2023 Bolt Financial, Inc (https://www.bolt.com)
+ * @copyright  Copyright (c) 2017-2023 Bolt Financial, Inc (https://www.boltapp.com)
  * @license    http://opensource.org/licenses/osl-3.0.php  Open Software License (OSL 3.0)
  */
 
@@ -473,7 +473,9 @@ class Cart extends AbstractHelper
      */
     public function getOrderByIncrementId($incrementId, $forceLoad = false)
     {
-        if ($forceLoad || !isset($this->orderData[$incrementId])) {
+        // a null offset is deprecated as of PHP 8.5; PHP has always stored it under ''
+        $cacheKey = (string)$incrementId;
+        if ($forceLoad || !isset($this->orderData[$cacheKey])) {
             $searchCriteria = $this->searchCriteriaBuilder
                 ->addFilter('increment_id', $incrementId, 'eq')
                 ->create();
@@ -481,9 +483,9 @@ class Cart extends AbstractHelper
                 ->getList($searchCriteria)
                 ->getItems();
 
-            $this->orderData[$incrementId] = reset($collection);
+            $this->orderData[$cacheKey] = reset($collection);
         }
-        return $this->orderData[$incrementId];
+        return $this->orderData[$cacheKey];
     }
 
     /**
@@ -1094,7 +1096,7 @@ class Cart extends AbstractHelper
             }
 
             // Skip pre-fill for Apple Pay related data.
-            if ($prefill['email'] == 'na@bolt.com' || $prefill['phone'] == '8005550111' || $prefill['addressLine1'] == 'tbd') {
+            if (in_array($prefill['email'], ['na@bolt.com', 'na@boltapp.com']) || $prefill['phone'] == '8005550111' || $prefill['addressLine1'] == 'tbd') {
                 return;
             }
 

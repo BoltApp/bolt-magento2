@@ -11,7 +11,7 @@
  *
  * @category   Bolt
  * @package    Bolt_Boltpay
- * @copyright  Copyright (c) 2017-2024 Bolt Financial, Inc (https://www.bolt.com)
+ * @copyright  Copyright (c) 2017-2024 Bolt Financial, Inc (https://www.boltapp.com)
  * @license    http://opensource.org/licenses/osl-3.0.php  Open Software License (OSL 3.0)
  */
 
@@ -38,6 +38,7 @@ use Bolt\Boltpay\Helper\Cart as CartHelper;
 use Magento\Quote\Model\QuoteRepository;
 use PHPUnit\Framework\MockObject\MockObject;
 use Magento\Checkout\Model\Session as CheckoutSession;
+use PHPUnit\Framework\Attributes\Test;
 
 /**
  * @coversDefaultClass \Bolt\Boltpay\Model\Api\RouteInsuranceManagement
@@ -107,6 +108,11 @@ class RouteInsuranceManagementTest extends BoltTestCase
      * @var RouteInsuranceManagement|MockObject
      */
     private $currentMock;
+
+    /**
+     * @var int
+     */
+    private $websiteId;
 
     /**
      * @inheritdoc
@@ -218,6 +224,7 @@ class RouteInsuranceManagementTest extends BoltTestCase
      * @covers ::execute
      * @throws WebapiException
      */
+    #[Test]
     public function execute_willReturnHttpNotFoundCode_ifRouteModuleIsNotInstalled()
     {
         $this->createRequest([]);
@@ -244,6 +251,7 @@ class RouteInsuranceManagementTest extends BoltTestCase
      * @test
      * @covers ::execute
      */
+    #[Test]
     public function execute_willThroughException_ifQuoteIsNotFound()
     {
         $this->createRequest([]);
@@ -260,6 +268,7 @@ class RouteInsuranceManagementTest extends BoltTestCase
      * @test
      * @covers ::execute
      */
+    #[Test]
     public function execute_returnsSuccessMessageWithGrandTotal_ifEverythingSucceeds()
     {
         $quote = TestUtils::createQuote();

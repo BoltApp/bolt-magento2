@@ -11,13 +11,15 @@
  *
  * @category   Bolt
  * @package    Bolt_Boltpay
- * @copyright  Copyright (c) 2017-2024 Bolt Financial, Inc (https://www.bolt.com)
+ * @copyright  Copyright (c) 2017-2024 Bolt Financial, Inc (https://www.boltapp.com)
  * @license    http://opensource.org/licenses/osl-3.0.php  Open Software License (OSL 3.0)
  */
 namespace Bolt\Boltpay\Test\Unit\Helper;
 
 use Bolt\Boltpay\Test\Unit\BoltTestCase;
 use Bolt\Boltpay\Helper\ArrayHelper;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Test;
 
 /**
  * Class ArrayHelperTest
@@ -31,12 +33,14 @@ class ArrayHelperTest extends BoltTestCase
      * @dataProvider arrayCases
      * @group ArrayHelper
      */
+    #[Test]
+    #[DataProvider('arrayCases')]
     public function getValueFromArray($array, $key, $default, $expect)
     {
         $this->assertEquals($expect, ArrayHelper::getValueFromArray($array, $key, $default));
     }
 
-    public function arrayCases()
+    public static function arrayCases()
     {
         return [
             [

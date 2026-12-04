@@ -11,7 +11,7 @@
  *
  * @category   Bolt
  * @package    Bolt_Boltpay
- * @copyright  Copyright (c) 2017-2023 Bolt Financial, Inc (https://www.bolt.com)
+ * @copyright  Copyright (c) 2017-2023 Bolt Financial, Inc (https://www.boltapp.com)
  * @license    http://opensource.org/licenses/osl-3.0.php  Open Software License (OSL 3.0)
  */
 
@@ -22,6 +22,7 @@ use Magento\Quote\Model\Quote\Address\Total;
 use PHPUnit\Framework\MockObject\MockObject;
 use Bolt\Boltpay\Test\Unit\BoltTestCase;
 use Magento\Quote\Model\Quote;
+use PHPUnit\Framework\Attributes\Test;
 
 /**
  * @coversDefaultClass \Bolt\Boltpay\ThirdPartyModules\Magecomp\Extrafee
@@ -48,9 +49,9 @@ class ExtrafeeTest extends BoltTestCase
      */
     protected function setUpInternal()
     {
-        $this->currentMock = $this->getMockBuilder(Extrafee::class)->setMethods()->getMock();
-        $this->quoteMock = $this->createPartialMock(Quote::class, ['getTotals', 'getData', 'getQuoteCurrencyCode']);
-        $this->totalMock = $this->createPartialMock(Total::class, ['getTitle']);
+        $this->currentMock = $this->getMockBuilderWithMethods(Extrafee::class, null)->getMock();
+        $this->quoteMock = $this->createPartialMockWithMethods(Quote::class, ['getTotals', 'getData', 'getQuoteCurrencyCode']);
+        $this->totalMock = $this->createPartialMockWithMethods(Total::class, ['getTitle']);
     }
 
     /**
@@ -59,6 +60,7 @@ class ExtrafeeTest extends BoltTestCase
      *
      * @covers ::filterCartItems
      */
+    #[Test]
     public function filterCartItems_ifExtraFeeInQuoteTotals_addsDummyItemToProductsMatchingTheTotal()
     {
         $this->quoteMock->expects(static::once())->method('getTotals')
@@ -93,6 +95,7 @@ class ExtrafeeTest extends BoltTestCase
      *
      * @covers ::filterTransactionBeforeOrderCreateValidation
      */
+    #[Test]
     public function filterTransactionBeforeOrderCreateValidation_always_filtersOutExtraFeeDummyItem()
     {
         $regularItem = (object)([
@@ -211,6 +214,7 @@ class ExtrafeeTest extends BoltTestCase
      *
      * @covers ::filterCartBeforeLegacyShippingAndTax
      */
+    #[Test]
     public function filterCartBeforeLegacyShippingAndTax_always_filtersOutExtraFeeDummyItem()
     {
         $cart = [

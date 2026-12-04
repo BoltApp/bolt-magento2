@@ -12,7 +12,7 @@
  * @category   Bolt
  * @package    Bolt_Boltpay
  *
- * @copyright  Copyright (c) 2024 Bolt Financial, Inc (https://www.bolt.com)
+ * @copyright  Copyright (c) 2024 Bolt Financial, Inc (https://www.boltapp.com)
  * @license    http://opensource.org/licenses/osl-3.0.php  Open Software License (OSL 3.0)
  */
 
@@ -29,6 +29,7 @@ use Magento\Framework\Event\Observer;
 use Magento\Sales\Model\Order;
 use Magento\Sales\Model\Order\Email\Sender\InvoiceSender;
 use Magento\TestFramework\Helper\Bootstrap;
+use PHPUnit\Framework\Attributes\Test;
 
 /**
  * Class CreateInvoiceForRechargedOrderTest
@@ -60,6 +61,7 @@ class CreateInvoiceForRechargedOrderTest extends BoltTestCase
      * @test
      * @covers ::execute
      */
+    #[Test]
     public function execute_withoutRechargeOrder()
     {
         $order = TestUtils::createDumpyOrder();
@@ -76,6 +78,7 @@ class CreateInvoiceForRechargedOrderTest extends BoltTestCase
      * @test
      * @covers ::execute
      */
+    #[Test]
     public function execute_withRechargeOrder()
     {
         $order = TestUtils::createDumpyOrder();
@@ -84,7 +87,7 @@ class CreateInvoiceForRechargedOrderTest extends BoltTestCase
         $event = $this->objectManager->create(\Magento\Framework\DataObject::class);
         $event->setOrder($order);
         $observer->setEvent($event);
-        $invoiceSender = $this->createPartialMock(InvoiceSender::class, ['send']);
+        $invoiceSender = $this->createPartialMockWithMethods(InvoiceSender::class, ['send']);
         $invoiceSender->method('send')->withAnyParameters()->willReturnSelf();
         TestHelper::setProperty($this->createInvoiceForRechargedOrderTest, 'invoiceSender', $invoiceSender);
         $this->createInvoiceForRechargedOrderTest->execute($observer);
@@ -95,13 +98,14 @@ class CreateInvoiceForRechargedOrderTest extends BoltTestCase
      * @test
      * @covers ::execute
      */
+    #[Test]
     public function execute_throwsException()
     {
         $e = new Exception('test exception');
-        $observer = $this->createPartialMock(Observer::class, ['getEvent']);
+        $observer = $this->createPartialMockWithMethods(Observer::class, ['getEvent']);
         $observer->expects(self::once())->method('getEvent')->willThrowException($e);
 
-        $bugsnag = $this->createPartialMock(Bugsnag::class, ['notifyException']);
+        $bugsnag = $this->createPartialMockWithMethods(Bugsnag::class, ['notifyException']);
         $bugsnag->expects(self::once())->method('notifyException')->with($e);
 
         TestHelper::setProperty($this->createInvoiceForRechargedOrderTest, 'bugsnag', $bugsnag);

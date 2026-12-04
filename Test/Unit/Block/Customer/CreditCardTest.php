@@ -11,7 +11,7 @@
  *
  * @category   Bolt
  * @package    Bolt_Boltpay
- * @copyright  Copyright (c) 2017-2024 Bolt Financial, Inc (https://www.bolt.com)
+ * @copyright  Copyright (c) 2017-2024 Bolt Financial, Inc (https://www.boltapp.com)
  * @license    http://opensource.org/licenses/osl-3.0.php  Open Software License (OSL 3.0)
  */
 
@@ -28,6 +28,7 @@ use Magento\Store\Api\WebsiteRepositoryInterface;
 use Magento\Store\Model\StoreManagerInterface;
 use Magento\TestFramework\Helper\Bootstrap;
 use Magento\Framework\Data\Form\FormKey;
+use PHPUnit\Framework\Attributes\Test;
 
 /**
  * Class CreditCardTest
@@ -103,6 +104,7 @@ class CreditCardTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function getCreditCardCollection()
     {
         $this->assertSame(1, $this->block->getCreditCardCollection()->getSize());
@@ -111,9 +113,10 @@ class CreditCardTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function getFormKey()
     {
-        $formKey = $this->createPartialMock(FormKey::class, ['getFormKey']);
+        $formKey = $this->createPartialMockWithMethods(FormKey::class, ['getFormKey']);
         $formKey->method('getFormKey')->willReturn('form_key');
 
         TestHelper::setInaccessibleProperty($this->block, 'formKey', $formKey);

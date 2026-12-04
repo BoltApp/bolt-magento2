@@ -11,7 +11,7 @@
  *
  * @category   Bolt
  * @package    Bolt_Boltpay
- * @copyright  Copyright (c) 2017-2024 Bolt Financial, Inc (https://www.bolt.com)
+ * @copyright  Copyright (c) 2017-2024 Bolt Financial, Inc (https://www.boltapp.com)
  * @license    http://opensource.org/licenses/osl-3.0.php  Open Software License (OSL 3.0)
  */
 
@@ -487,14 +487,14 @@ class OrderManagementTest extends BoltTestCase
             OrderHelper::class,
             'apiHelper'
         );
-        $apiHelperProperty->setAccessible(true);
+        TestHelper::makeAccessible($apiHelperProperty);
         $apiHelperProperty->setValue($orderHelper, $stubApiHelper);
 
         $orderHelperProperty = new \ReflectionProperty(
             BoltOrderManagement::class,
             'orderHelper'
         );
-        $orderHelperProperty->setAccessible(true);
+        TestHelper::makeAccessible($orderHelperProperty);
         $orderHelperProperty->setValue($boltOrderManagement, $orderHelper);
 
         return $boltOrderManagement;
@@ -784,9 +784,8 @@ class OrderManagementTest extends BoltTestCase
 
         $boltOrderManagement = $this->createOrderHelperStubProperty($boltOrderManagement);
 
-        $featureSwitch = $this->getMockBuilder(Decider::class)
+        $featureSwitch = $this->getMockBuilderWithMethods(Decider::class, ['isIgnoreHookForInvoiceCreationEnabled', 'isAPIDrivenIntegrationEnabled'])
             ->disableOriginalConstructor()
-            ->setMethods(['isIgnoreHookForInvoiceCreationEnabled', 'isAPIDrivenIntegrationEnabled'])
             ->getMock();
         $featureSwitch->expects($this->any())->method('isIgnoreHookForInvoiceCreationEnabled')->willReturn(true);
         $featureSwitch->expects($this->any())->method('isAPIDrivenIntegrationEnabled')->willReturn(false);
@@ -795,7 +794,7 @@ class OrderManagementTest extends BoltTestCase
             BoltOrderManagement::class,
             'decider'
         );
-        $featureSwitchProperty->setAccessible(true);
+        TestHelper::makeAccessible($featureSwitchProperty);
         $featureSwitchProperty->setValue($boltOrderManagement, $featureSwitch);
 
         $captures = [
@@ -960,12 +959,11 @@ class OrderManagementTest extends BoltTestCase
             OrderHelper::class,
             'apiHelper'
         );
-        $apiHelperProperty->setAccessible(true);
+        TestHelper::makeAccessible($apiHelperProperty);
         $apiHelperProperty->setValue($orderHelper, $stubApiHelper);
 
-        $featureSwitch = $this->getMockBuilder(Decider::class)
+        $featureSwitch = $this->getMockBuilderWithMethods(Decider::class, ['isCancelFailedPaymentOrderInsteadOfDeleting', 'isAPIDrivenIntegrationEnabled'])
             ->disableOriginalConstructor()
-            ->setMethods(['isCancelFailedPaymentOrderInsteadOfDeleting', 'isAPIDrivenIntegrationEnabled'])
             ->getMock();
         $featureSwitch->expects($this->any())->method('isCancelFailedPaymentOrderInsteadOfDeleting')->willReturn(true);
         $featureSwitch->expects($this->any())->method('isAPIDrivenIntegrationEnabled')->willReturn(false);
@@ -974,14 +972,14 @@ class OrderManagementTest extends BoltTestCase
             OrderHelper::class,
             'featureSwitches'
         );
-        $featureSwitchProperty->setAccessible(true);
+        TestHelper::makeAccessible($featureSwitchProperty);
         $featureSwitchProperty->setValue($orderHelper, $featureSwitch);
 
         $orderHelperProperty = new \ReflectionProperty(
             BoltOrderManagement::class,
             'orderHelper'
         );
-        $orderHelperProperty->setAccessible(true);
+        TestHelper::makeAccessible($orderHelperProperty);
         $orderHelperProperty->setValue($boltOrderManagement, $orderHelper);
 
         $requetData = $this->createRequestData($quoteId, $immutableQuoteId, 'failed', self::ORDER_INCREMENTID);
@@ -1053,9 +1051,8 @@ class OrderManagementTest extends BoltTestCase
         $boltOrderManagement = $this->createOrderHelperStubProperty($boltOrderManagement);
 
         $orderHelper = $this->objectManager->create(OrderHelper::class);
-        $featureSwitch = $this->getMockBuilder(Decider::class)
+        $featureSwitch = $this->getMockBuilderWithMethods(Decider::class, ['isCancelFailedPaymentOrderInsteadOfDeleting', 'isAPIDrivenIntegrationEnabled'])
             ->disableOriginalConstructor()
-            ->setMethods(['isCancelFailedPaymentOrderInsteadOfDeleting', 'isAPIDrivenIntegrationEnabled'])
             ->getMock();
         $featureSwitch->expects($this->any())->method('isCancelFailedPaymentOrderInsteadOfDeleting')->willReturn(true);
         $featureSwitch->expects($this->any())->method('isAPIDrivenIntegrationEnabled')->willReturn(false);
@@ -1064,7 +1061,7 @@ class OrderManagementTest extends BoltTestCase
             OrderHelper::class,
             'featureSwitches'
         );
-        $featureSwitchProperty->setAccessible(true);
+        TestHelper::makeAccessible($featureSwitchProperty);
         $featureSwitchProperty->setValue($orderHelper, $featureSwitch);
 
         $requetData = $this->createRequestData($quoteId, $immutableQuoteId, 'failed', self::ORDER_INCREMENTID);
@@ -1289,12 +1286,11 @@ class OrderManagementTest extends BoltTestCase
             OrderHelper::class,
             'apiHelper'
         );
-        $apiHelperProperty->setAccessible(true);
+        TestHelper::makeAccessible($apiHelperProperty);
         $apiHelperProperty->setValue($orderHelper, $stubApiHelper);
 
-        $featureSwitch = $this->getMockBuilder(Decider::class)
+        $featureSwitch = $this->getMockBuilderWithMethods(Decider::class, ['isCreatingCreditMemoFromWebHookEnabled', 'isIgnoreHookForInvoiceCreationEnabled','isIgnoreTotalValidationWhenCreditHookIsSentToMagentoEnabled', 'isAPIDrivenIntegrationEnabled'])
             ->disableOriginalConstructor()
-            ->setMethods(['isCreatingCreditMemoFromWebHookEnabled', 'isIgnoreHookForInvoiceCreationEnabled','isIgnoreTotalValidationWhenCreditHookIsSentToMagentoEnabled', 'isAPIDrivenIntegrationEnabled'])
             ->getMock();
         $featureSwitch->expects($this->any())->method('isCreatingCreditMemoFromWebHookEnabled')->willReturn(true);
         $featureSwitch->expects($this->any())->method('isIgnoreHookForInvoiceCreationEnabled')->willReturn(false);
@@ -1305,14 +1301,14 @@ class OrderManagementTest extends BoltTestCase
             OrderHelper::class,
             'featureSwitches'
         );
-        $featureSwitchProperty->setAccessible(true);
+        TestHelper::makeAccessible($featureSwitchProperty);
         $featureSwitchProperty->setValue($orderHelper, $featureSwitch);
 
         $orderHelperProperty = new \ReflectionProperty(
             BoltOrderManagement::class,
             'orderHelper'
         );
-        $orderHelperProperty->setAccessible(true);
+        TestHelper::makeAccessible($orderHelperProperty);
         $orderHelperProperty->setValue($boltOrderManagement, $orderHelper);
 
         $requetData = $this->createRequestData($quoteId, $quoteId, 'completed', self::ORDER_INCREMENTID, null, self::TT_CREDIT);
@@ -1406,12 +1402,11 @@ class OrderManagementTest extends BoltTestCase
             OrderHelper::class,
             'apiHelper'
         );
-        $apiHelperProperty->setAccessible(true);
+        TestHelper::makeAccessible($apiHelperProperty);
         $apiHelperProperty->setValue($orderHelper, $stubApiHelper);
 
-        $featureSwitch = $this->getMockBuilder(Decider::class)
+        $featureSwitch = $this->getMockBuilderWithMethods(Decider::class, ['isIgnoreHookForCreditMemoCreationEnabled', 'isAPIDrivenIntegrationEnabled'])
             ->disableOriginalConstructor()
-            ->setMethods(['isIgnoreHookForCreditMemoCreationEnabled', 'isAPIDrivenIntegrationEnabled'])
             ->getMock();
         $featureSwitch->expects($this->any())->method('isIgnoreHookForCreditMemoCreationEnabled')->willReturn(true);
         $featureSwitch->expects($this->any())->method('isAPIDrivenIntegrationEnabled')->willReturn(false);
@@ -1420,14 +1415,14 @@ class OrderManagementTest extends BoltTestCase
             BoltOrderManagement::class,
             'decider'
         );
-        $featureSwitchProperty->setAccessible(true);
+        TestHelper::makeAccessible($featureSwitchProperty);
         $featureSwitchProperty->setValue($boltOrderManagement, $featureSwitch);
 
         $orderHelperProperty = new \ReflectionProperty(
             BoltOrderManagement::class,
             'orderHelper'
         );
-        $orderHelperProperty->setAccessible(true);
+        TestHelper::makeAccessible($orderHelperProperty);
         $orderHelperProperty->setValue($boltOrderManagement, $orderHelper);
 
         $requetData = $this->createRequestData($quoteId, $quoteId, 'completed', self::ORDER_INCREMENTID, null, self::TT_CREDIT);
@@ -1780,14 +1775,14 @@ class OrderManagementTest extends BoltTestCase
             HookHelper::class,
             'apiHelper'
         );
-        $apiHelperProperty->setAccessible(true);
+        TestHelper::makeAccessible($apiHelperProperty);
         $apiHelperProperty->setValue($hookHelper, $stubApiHelper);
 
         $orderHelperProperty = new \ReflectionProperty(
             BoltOrderManagement::class,
             'hookHelper'
         );
-        $orderHelperProperty->setAccessible(true);
+        TestHelper::makeAccessible($orderHelperProperty);
         $orderHelperProperty->setValue($boltOrderManagement, $hookHelper);
 
         $boltOrderManagement->manage(

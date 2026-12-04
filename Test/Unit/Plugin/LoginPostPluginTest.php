@@ -11,7 +11,7 @@
  *
  * @category   Bolt
  * @package    Bolt_Boltpay
- * @copyright  Copyright (c) 2017-2023 Bolt Financial, Inc (https://www.bolt.com)
+ * @copyright  Copyright (c) 2017-2023 Bolt Financial, Inc (https://www.boltapp.com)
  * @license    http://opensource.org/licenses/osl-3.0.php  Open Software License (OSL 3.0)
  */
 
@@ -28,7 +28,8 @@ use Bolt\Boltpay\Helper\FeatureSwitch\Decider;
 use Magento\Store\Model\StoreManagerInterface as StoreManager;
 use Bolt\Boltpay\Helper\Config;
 use Magento\Framework\Serialize\Serializer\Json as JsonSerializer;
-use Zend\Stdlib\Parameters;
+use Laminas\Stdlib\Parameters;
+use PHPUnit\Framework\Attributes\Test;
 /**
  * Class LoginPostPluginTest
  * @package Bolt\Boltpay\Test\Unit\Plugin\Magento\GiftCard
@@ -72,7 +73,7 @@ class LoginPostPluginTest extends BoltTestCase
         $this->customerSession = $this->createMock(CustomerSession::class);
         $this->checkoutSession = $this->createMock(CheckoutSession::class);
         $this->decider = $this->createMock(CheckoutSession::class);
-        $this->resultFactory = $this->createPartialMock(
+        $this->resultFactory = $this->createPartialMockWithMethods(
             ResultFactory::class,
             [
                 'create',
@@ -84,12 +85,11 @@ class LoginPostPluginTest extends BoltTestCase
         $this->storeManager = $this->createMock(StoreManager::class);
         $this->configHelper = $this->createMock(Config::class);
         $this->jsonSerializer = $this->createMock(JsonSerializer::class);
-        $this->decider = $this->createPartialMock(
+        $this->decider = $this->createPartialMockWithMethods(
             Decider::class,
             ['ifShouldDisableRedirectCustomerToCartPageAfterTheyLogIn']
         );
-        $this->plugin = $this->getMockBuilder(LoginPostPlugin::class)
-            ->setMethods([
+        $this->plugin = $this->getMockBuilderWithMethods(LoginPostPlugin::class, [
                 'shouldRedirectToCartPage',
                 'setBoltInitiateCheckout',
                 'notifyException'
@@ -110,6 +110,7 @@ class LoginPostPluginTest extends BoltTestCase
      * @test
      * @covers ::afterExecute
      */
+    #[Test]
     public function afterExecute_ifShouldRedirectToCartPageIsFalse()
     {
         $this->plugin->expects(self::once())->method('shouldRedirectToCartPage')->with($this->loginPost)->willReturn(false);
@@ -121,6 +122,7 @@ class LoginPostPluginTest extends BoltTestCase
      * @test
      * @covers ::afterExecute
      */
+    #[Test]
     public function afterExecute_ifShouldRedirectToCartPageIsTrue()
     {
         $this->plugin->expects(self::once())->method('shouldRedirectToCartPage')->with($this->loginPost)->willReturn(true);
@@ -141,6 +143,7 @@ class LoginPostPluginTest extends BoltTestCase
      * @test
      * @covers ::afterExecute
      */
+    #[Test]
     public function afterExecute_throwException()
     {
         $expected = new \Exception('General Exception');

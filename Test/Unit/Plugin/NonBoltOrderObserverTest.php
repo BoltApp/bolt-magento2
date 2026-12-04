@@ -12,7 +12,7 @@
  *
  * @category   Bolt
  * @package    Bolt_Boltpay
- * @copyright  Copyright (c) 2017-2023 Bolt Financial, Inc (https://www.bolt.com)
+ * @copyright  Copyright (c) 2017-2023 Bolt Financial, Inc (https://www.boltapp.com)
  * @license    http://opensource.org/licenses/osl-3.0.php  Open Software License (OSL 3.0)
  */
 
@@ -122,13 +122,11 @@ class NonBoltOrderObserverTest extends BoltTestCase
         $this->decider = $this->createMock(Decider::class);
         $this->apiHelper = $this->createMock(ApiHelper::class);
         $bugsnag = $this->createMock(Bugsnag::class);
-        $this->cartHelper = $this->getMockBuilder(CartHelper::class)
-            ->setMethods(['buildCartFromQuote'])
+        $this->cartHelper = $this->getMockBuilderWithMethods(CartHelper::class, ['buildCartFromQuote'])
             ->disableOriginalConstructor()
             ->getMock();
         $configHelper = $this->createMock(ConfigHelper::class);
-        $this->dataObject = $this->getMockBuilder(DataObject::class)
-            ->setMethods(['setApiData'])
+        $this->dataObject = $this->getMockBuilderWithMethods(DataObject::class, ['setApiData'])
             ->disableOriginalConstructor()
             ->getMock();
         $dataObjectFactory = $this->createMock(DataObjectFactory::class);
@@ -159,8 +157,8 @@ class NonBoltOrderObserverTest extends BoltTestCase
      */
     public function testExecute()
     {
-        $order = $this->getMockBuilder("BoltOrder")
-            ->setMethods(['getPayment', 'getQuoteId', 'getStoreId', 'setBoltTransactionReference', 'save'])
+        $order = $this->getMockBuilderWithMethods(\Magento\Sales\Model\Order::class, ['getPayment', 'getQuoteId', 'getStoreId', 'setBoltTransactionReference', 'save'])
+            ->disableOriginalConstructor()
             ->getMock();
         $payment = $this->createMock(Payment::class);
         $item = $this->createMock(Item::class);
@@ -253,8 +251,7 @@ class NonBoltOrderObserverTest extends BoltTestCase
         $payment->expects($this->once())
             ->method('getMethod')
             ->willReturn(\Bolt\Boltpay\Model\Payment::METHOD_CODE);
-        $order = $this->getMockBuilder(Order::class)
-            ->setMethods(['getPayment'])
+        $order = $this->getMockBuilderWithMethods(Order::class, ['getPayment'])
             ->disableOriginalConstructor()
             ->getMock();
         $order->expects($this->once())
@@ -335,8 +332,8 @@ class NonBoltOrderObserverTest extends BoltTestCase
     public function testExecuteShipmentsNotSet()
     {
         $this->decider->expects($this->once())->method('isNonBoltTrackingEnabled')->willReturn(true);
-        $order = $this->getMockBuilder("BoltOrder")
-            ->setMethods(['getPayment', 'getQuoteId', 'getStoreId', 'setBoltTransactionReference', 'save'])
+        $order = $this->getMockBuilderWithMethods(\Magento\Sales\Model\Order::class, ['getPayment', 'getQuoteId', 'getStoreId', 'setBoltTransactionReference', 'save'])
+            ->disableOriginalConstructor()
             ->getMock();
         $payment = $this->createMock(Payment::class);
         $item = $this->createMock(Item::class);

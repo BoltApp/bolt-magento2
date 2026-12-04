@@ -11,7 +11,7 @@
  *
  * @category   Bolt
  * @package    Bolt_Boltpay
- * @copyright  Copyright (c) 2017-2023 Bolt Financial, Inc (https://www.bolt.com)
+ * @copyright  Copyright (c) 2017-2023 Bolt Financial, Inc (https://www.boltapp.com)
  * @license    http://opensource.org/licenses/osl-3.0.php  Open Software License (OSL 3.0)
  */
 
@@ -29,6 +29,8 @@ use Magento\Quote\Observer\Frontend\Quote\Address\VatValidator;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use ReflectionException;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Test;
 
 /**
  * @coversDefaultClass \Bolt\Boltpay\Plugin\Magento\Quote\Observer\Frontend\Quote\Address\AddressCollectTotalsObserverPlugin
@@ -81,12 +83,11 @@ class AddressCollectTotalsObserverPluginTest extends BoltTestCase
     protected function setUpInternal()
     {
         $this->vatValidatorMock = $this->createMock(VatValidator::class);
-        $this->currentMock = $this->getMockBuilder(AddressCollectTotalsObserverPlugin::class)
+        $this->currentMock = $this->getMockBuilderWithMethods(AddressCollectTotalsObserverPlugin::class, ['isEnabled'])
             ->enableOriginalConstructor()
             ->setConstructorArgs([$this->vatValidatorMock])
-            ->setMethods(['isEnabled'])
             ->getMock();
-        $this->quoteMock = $this->createPartialMock(
+        $this->quoteMock = $this->createPartialMockWithMethods(
             Quote::class,
             [
                 'getCustomer',
@@ -97,7 +98,7 @@ class AddressCollectTotalsObserverPluginTest extends BoltTestCase
         $this->customerMock = $this->createMock(\Magento\Customer\Model\Data\Customer::class);
         $this->quoteMock->method('getCustomer')->willReturn($this->customerMock);
         $this->subjectMock = $this->createMock(CollectTotalsObserver::class);
-        $this->observerMock = $this->createPartialMock(Observer::class, ['getQuote', 'getShippingAssignment']);
+        $this->observerMock = $this->createPartialMockWithMethods(Observer::class, ['getQuote', 'getShippingAssignment']);
         $this->observerMock->method('getQuote')->willReturn($this->quoteMock);
     }
 
@@ -106,6 +107,7 @@ class AddressCollectTotalsObserverPluginTest extends BoltTestCase
      *
      * @covers ::__construct
      */
+    #[Test]
     public function __construct_always_setsProperty()
     {
         $instance = new AddressCollectTotalsObserverPlugin($this->vatValidatorMock);
@@ -118,6 +120,7 @@ class AddressCollectTotalsObserverPluginTest extends BoltTestCase
      *
      * @covers ::beforeExecute
      */
+    #[Test]
     public function beforeExecute_ifEmailIsNotCollected_collectsCustomerEmail()
     {
         $this->observerMock->method('getQuote')->willReturn($this->quoteMock);
@@ -144,6 +147,8 @@ class AddressCollectTotalsObserverPluginTest extends BoltTestCase
      *
      * @throws ReflectionException if emailBefore property is not set
      */
+    #[Test]
+    #[DataProvider('afterExecute_ifPreconditionsAreMet_restoresQuoteCustomerEmailProvider')]
     public function afterExecute_ifPreconditionsAreMet_restoresQuoteCustomerEmail(
         $customerDisableAutoGroupChange,
         $vatValidatorIsEnabledForAddress,
@@ -151,7 +156,7 @@ class AddressCollectTotalsObserverPluginTest extends BoltTestCase
         $expectRestore
     ) {
         TestHelper::setProperty($this->currentMock, 'emailBefore', self::EMAIL);
-        $shippingAssignmentMock = $this->createPartialMock(
+        $shippingAssignmentMock = $this->createPartialMockWithMethods(
             ShippingAssignment::class,
             ['getShipping', 'getAddress']
         );
@@ -178,7 +183,7 @@ class AddressCollectTotalsObserverPluginTest extends BoltTestCase
      *
      * @return array[]
      */
-    public function afterExecute_ifPreconditionsAreMet_restoresQuoteCustomerEmailProvider()
+    public static function afterExecute_ifPreconditionsAreMet_restoresQuoteCustomerEmailProvider()
     {
         return [
             [

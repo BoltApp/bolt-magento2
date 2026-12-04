@@ -11,7 +11,7 @@
  *
  * @category   Bolt
  * @package    Bolt_Boltpay
- * @copyright  Copyright (c) 2017-2024 Bolt Financial, Inc (https://www.bolt.com)
+ * @copyright  Copyright (c) 2017-2024 Bolt Financial, Inc (https://www.boltapp.com)
  * @license    http://opensource.org/licenses/osl-3.0.php  Open Software License (OSL 3.0)
  */
 
@@ -22,6 +22,7 @@ use Bolt\Boltpay\Test\Unit\BoltTestCase;
 use Magento\Framework\App\ObjectManager;
 use Magento\TestFramework\Helper\Bootstrap;
 use Bolt\Boltpay\Model\Service\InvoiceService;
+use PHPUnit\Framework\Attributes\Test;
 
 /**
  * Class InvoiceServiceTest
@@ -55,6 +56,7 @@ class InvoiceServiceTest extends BoltTestCase
      * @covers ::prepareInvoiceWithoutItems
      * @test
      */
+    #[Test]
     public function prepareInvoiceWithoutItems()
     {
         $order = TestUtils::createDumpyOrder();

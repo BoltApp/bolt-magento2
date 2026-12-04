@@ -11,7 +11,7 @@
  *
  * @category   Bolt
  * @package    Bolt_Boltpay
- * @copyright  Copyright (c) 2017-2024 Bolt Financial, Inc (https://www.bolt.com)
+ * @copyright  Copyright (c) 2017-2024 Bolt Financial, Inc (https://www.boltapp.com)
  * @license    http://opensource.org/licenses/osl-3.0.php  Open Software License (OSL 3.0)
  */
 
@@ -19,6 +19,7 @@ namespace Bolt\Boltpay\Test\Unit\Model\Api\Data\AutomatedTesting;
 
 use Bolt\Boltpay\Test\Unit\BoltTestCase;
 use Bolt\Boltpay\Model\Api\Data\AutomatedTesting\StoreItem;
+use PHPUnit\Framework\Attributes\Test;
 
 /**
  * Class StoreItemTest
@@ -48,6 +49,7 @@ class StoreItemTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function setAndGetName()
     {
         $this->assertEquals('name', $this->storeItem->getName());
@@ -56,6 +58,7 @@ class StoreItemTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function setAndGetPrice()
     {
         $this->assertEquals('10.000', $this->storeItem->getPrice());
@@ -64,6 +67,7 @@ class StoreItemTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function jsonSerialize()
     {
         $result = $this->storeItem->jsonSerialize();

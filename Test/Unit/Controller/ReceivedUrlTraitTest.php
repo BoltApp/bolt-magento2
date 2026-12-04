@@ -11,7 +11,7 @@
  *
  * @category   Bolt
  * @package    Bolt_Boltpay
- * @copyright  Copyright (c) 2024 Bolt Financial, Inc (https://www.bolt.com)
+ * @copyright  Copyright (c) 2024 Bolt Financial, Inc (https://www.boltapp.com)
  * @license    http://opensource.org/licenses/osl-3.0.php  Open Software License (OSL 3.0)
  */
 
@@ -30,6 +30,8 @@ use Magento\Sales\Model\Order;
 use Bolt\Boltpay\Controller\ReceivedUrlInterface;
 use Magento\Framework\App\CacheInterface;
 use Magento\Framework\Serialize\SerializerInterface as Serialize;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Test;
 
 /**
  * Class ReceivedUrlTraitTest
@@ -111,14 +113,13 @@ class ReceivedUrlTraitTest extends BoltTestCase
 
     public function setUpInternal()
     {
-        $this->currentMock = $this->getMockBuilder(ReceivedUrlTrait::class)
+        $this->currentMock = $this->getMockBuilderForAbstractClass(ReceivedUrlTraitHost::class, ['getRequest', 'redirectToAdminIfNeeded', 'getRedirectUrl', '_redirect'])
             ->enableOriginalConstructor()
-            ->setMethods(['getRequest', 'redirectToAdminIfNeeded', 'getRedirectUrl', '_redirect'])
-            ->getMockForTrait();
-        $this->cartHelper = $this->createPartialMock(Cart::class, ['getQuoteById', 'getFeatureSwitchDeciderHelper']);
-        $this->orderHelper = $this->createPartialMock(OrderHelper::class, ['getExistingOrder', 'fetchTransactionInfo', 'formatReferenceUrl', 'dispatchPostCheckoutEvents']);
-        $this->configHelper = $this->createPartialMock(Config::class, ['getSigningSecret']);
-        $this->checkoutSession = $this->createPartialMock(
+            ->getMock();
+        $this->cartHelper = $this->createPartialMockWithMethods(Cart::class, ['getQuoteById', 'getFeatureSwitchDeciderHelper']);
+        $this->orderHelper = $this->createPartialMockWithMethods(OrderHelper::class, ['getExistingOrder', 'fetchTransactionInfo', 'formatReferenceUrl', 'dispatchPostCheckoutEvents']);
+        $this->configHelper = $this->createPartialMockWithMethods(Config::class, ['getSigningSecret']);
+        $this->checkoutSession = $this->createPartialMockWithMethods(
             CheckoutSession::class,
             ['setLastQuoteId', 'setLastSuccessQuoteId', 'clearHelperData', 'setLastOrderId', 'setRedirectUrl', 'setLastRealOrderId', 'setLastOrderStatus']
         );
@@ -126,8 +127,8 @@ class ReceivedUrlTraitTest extends BoltTestCase
         $this->currentMock->method('getRequest')->willReturn($this->requestMock);
         $this->deciderMock = $this->createMock(\Bolt\Boltpay\Helper\FeatureSwitch\Decider::class);
         $this->cartHelper->method('getFeatureSwitchDeciderHelper')->willReturn($this->deciderMock);
-        $this->quote = $this->createPartialMock(Quote::class, ['getId']);
-        $this->order = $this->createPartialMock(Order::class, ['getId', 'getIncrementId', 'getStatus', 'getState', 'getPayment', 'addStatusHistoryComment', 'save']);
+        $this->quote = $this->createPartialMockWithMethods(Quote::class, ['getId']);
+        $this->order = $this->createPartialMockWithMethods(Order::class, ['getId', 'getIncrementId', 'getStatus', 'getState', 'getPayment', 'addStatusHistoryComment', 'save']);
         $this->paymentMock = $this->createMock(\Magento\Sales\Model\Order\Payment::class);
         $this->cache = $this->createMock(CacheInterface::class);
         $this->serialize = $this->createMock(Serialize::class);
@@ -142,6 +143,7 @@ class ReceivedUrlTraitTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function getQuoteById()
     {
         $this->cartHelper->expects(self::once())->method('getQuoteById')->with(self::QUOTE_ID)->willReturn($this->quote);
@@ -152,6 +154,7 @@ class ReceivedUrlTraitTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function clearQuoteSession()
     {
         $this->quote->expects(self::any())->method('getId')->willReturn(self::QUOTE_ID);
@@ -165,6 +168,7 @@ class ReceivedUrlTraitTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function clearOrderSession()
     {
         $this->order->expects(self::any())->method('getId')->willReturn(self::ORDER_ID);
@@ -181,6 +185,7 @@ class ReceivedUrlTraitTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function getOrderByIncrementId()
     {
         $this->orderHelper->expects(self::once())->method('getExistingOrder')->with(self::INCREMENT_ID)->willReturn([$this->order]);
@@ -190,6 +195,7 @@ class ReceivedUrlTraitTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function getOrderByIncrementId_throwException()
     {
         $this->orderHelper->expects(self::once())->method('getExistingOrder')->with(self::INCREMENT_ID)->willReturn(null);
@@ -202,6 +208,7 @@ class ReceivedUrlTraitTest extends BoltTestCase
      * @test
      *
      */
+    #[Test]
     public function getReferenceFromPayload()
     {
         $payload = [
@@ -233,6 +240,8 @@ class ReceivedUrlTraitTest extends BoltTestCase
      *      
      * @dataProvider execute_ifFeatureSwitchIsEnabled_setsPaymentInfoDataProvider
      */
+    #[Test]
+    #[DataProvider('execute_ifFeatureSwitchIsEnabled_setsPaymentInfoDataProvider')]
     public function execute_ifFeatureSwitchIsEnabled_setsPaymentInfoData(
         $isSetOrderPaymentInfoDataOnSuccessPage,
         $isPaymentAvailable,
@@ -271,7 +280,7 @@ class ReceivedUrlTraitTest extends BoltTestCase
      *
      * @return \bool[][]
      */
-    public function execute_ifFeatureSwitchIsEnabled_setsPaymentInfoDataProvider()
+    public static function execute_ifFeatureSwitchIsEnabled_setsPaymentInfoDataProvider()
     {
         return TestHelper::getAllBooleanCombinations(3);
     }

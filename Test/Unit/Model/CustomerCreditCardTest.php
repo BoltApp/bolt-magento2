@@ -11,7 +11,7 @@
  *
  * @category   Bolt
  * @package    Bolt_Boltpay
- * @copyright  Copyright (c) 2017-2024 Bolt Financial, Inc (https://www.bolt.com)
+ * @copyright  Copyright (c) 2017-2024 Bolt Financial, Inc (https://www.boltapp.com)
  * @license    http://opensource.org/licenses/osl-3.0.php  Open Software License (OSL 3.0)
  */
 
@@ -29,6 +29,7 @@ use Magento\Framework\App\ObjectManager;
 use Magento\TestFramework\Helper\Bootstrap;
 use Magento\Store\Api\WebsiteRepositoryInterface;
 use Magento\Store\Model\StoreManagerInterface;
+use PHPUnit\Framework\Attributes\Test;
 
 class CustomerCreditCardTest extends BoltTestCase
 {
@@ -115,11 +116,12 @@ class CustomerCreditCardTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function recharge_withException()
     {
         $exceptionMsg = "Authentication error. Authorization required.";
 
-        $apiHelper = $this->createPartialMock(ApiHelper::class, ['buildRequest', 'sendRequest']);
+        $apiHelper = $this->createPartialMockWithMethods(ApiHelper::class, ['buildRequest', 'sendRequest']);
         $apiHelper->expects(self::once())->method('buildRequest')->willReturnSelf();
         $apiHelper->expects(self::once())->method('sendRequest')
             ->willThrowException(new LocalizedException(__($exceptionMsg)));
@@ -133,9 +135,10 @@ class CustomerCreditCardTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function recharge_withEmptyResponse()
     {
-        $apiHelper = $this->createPartialMock(ApiHelper::class, ['buildRequest', 'sendRequest']);
+        $apiHelper = $this->createPartialMockWithMethods(ApiHelper::class, ['buildRequest', 'sendRequest']);
         $apiHelper->expects(self::once())->method('buildRequest')->willReturnSelf();
         $apiHelper->expects(self::once())->method('sendRequest')->willReturn(null);
         TestHelper::setProperty($this->customerCreditCard, 'apiHelper', $apiHelper);
@@ -148,9 +151,10 @@ class CustomerCreditCardTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function recharge()
     {
-        $apiHelper = $this->createPartialMock(ApiHelper::class, ['buildRequest', 'sendRequest']);
+        $apiHelper = $this->createPartialMockWithMethods(ApiHelper::class, ['buildRequest', 'sendRequest']);
         $apiHelper->expects(self::once())->method('buildRequest')->willReturnSelf();
         $apiHelper->expects(self::once())->method('sendRequest')->willReturn(true);
 
@@ -161,6 +165,7 @@ class CustomerCreditCardTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function getCardInfoObject()
     {
         $cartInfo = $this->dataObjectFactory->create();
@@ -176,6 +181,7 @@ class CustomerCreditCardTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function getCardType()
     {
         $result = $this->customerCreditCardFactory->getCardType();
@@ -185,6 +191,7 @@ class CustomerCreditCardTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function getCardLast4Digit()
     {
         $result = $this->customerCreditCardFactory->getCardLast4Digit();
@@ -194,6 +201,7 @@ class CustomerCreditCardTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function getIdentities()
     {
         $result = $this->customerCreditCardFactory->getIdentities();
@@ -203,6 +211,7 @@ class CustomerCreditCardTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function saveCreditCard()
     {
         $customerCreditCard = $this->objectManager->create(CustomerCreditCardFactory::class)->create()

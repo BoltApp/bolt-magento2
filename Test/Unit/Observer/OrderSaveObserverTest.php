@@ -13,7 +13,7 @@
  * @category   Bolt
  * @package    Bolt_Boltpay
  *
- * @copyright  Copyright (c) 2017-2023 Bolt Financial, Inc (https://www.bolt.com)
+ * @copyright  Copyright (c) 2017-2023 Bolt Financial, Inc (https://www.boltapp.com)
  * @license    http://opensource.org/licenses/osl-3.0.php  Open Software License (OSL 3.0)
  */
 
@@ -90,6 +90,16 @@ class OrderSaveObserverTest extends BoltTestCase
     private $decider;
 
     /**
+     * @var \Magento\Framework\App\CacheInterface|\PHPUnit\Framework\MockObject\MockObject
+     */
+    private $cache;
+
+    /**
+     * @var \Bolt\Boltpay\Helper\Cart|\PHPUnit\Framework\MockObject\MockObject
+     */
+    private $cartHelper;
+
+    /**
      * @test
      * that OrderSaveObserver::execute works as intended
      *
@@ -124,8 +134,7 @@ class OrderSaveObserverTest extends BoltTestCase
         $eventObserver = $this->getMockBuilder(\Magento\Framework\Event\Observer::class)
             ->disableOriginalConstructor()
             ->getMock();
-        $event = $this->getMockBuilder(\Magento\Framework\Event::class)
-            ->setMethods(['getOrder'])
+        $event = $this->getMockBuilderWithMethods(\Magento\Framework\Event::class, ['getOrder'])
             ->disableOriginalConstructor()
             ->getMock();
         $eventObserver->expects($this->once())
@@ -190,8 +199,7 @@ class OrderSaveObserverTest extends BoltTestCase
         $eventObserver = $this->getMockBuilder(\Magento\Framework\Event\Observer::class)
             ->disableOriginalConstructor()
             ->getMock();
-        $event = $this->getMockBuilder(\Magento\Framework\Event::class)
-            ->setMethods(['getOrder'])
+        $event = $this->getMockBuilderWithMethods(\Magento\Framework\Event::class, ['getOrder'])
             ->disableOriginalConstructor()
             ->getMock();
         $eventObserver->method('getEvent')->willReturn($event);
@@ -209,10 +217,10 @@ class OrderSaveObserverTest extends BoltTestCase
         $this->apiHelper->expects($this->once())->method('sendRequest')->willReturn(200);
 
         $this->metricsClient->expects($this->exactly(2))->method('getCurrentTime')->willReturn(5000);
-        $this->metricsClient->expects($this->exactly(2))->method('processMetric')->withConsecutive(
+        $this->metricsClient->expects($this->exactly(2))->method('processMetric')->with(...self::consecutiveArgs(
             ['order_update.success', 1, 'order_update.latency', 5000],
             ['order_update.cached', 1, 'order_update.latency', 5000]
-        );
+        ));
                 
         $this->observer->execute($eventObserver);
         $this->observer->execute($eventObserver);
@@ -228,8 +236,7 @@ class OrderSaveObserverTest extends BoltTestCase
         $this->cache = $this->createMock(CacheInterface::class);
         $this->configHelper = $this->createMock(ConfigHelper::class);
         
-        $this->dataObject = $this->getMockBuilder(DataObject::class)
-            ->setMethods(['setApiData'])
+        $this->dataObject = $this->getMockBuilderWithMethods(DataObject::class, ['setApiData'])
             ->disableOriginalConstructor()
             ->getMock();
         $this->dataObjectFactory = $this->createMock(DataObjectFactory::class);

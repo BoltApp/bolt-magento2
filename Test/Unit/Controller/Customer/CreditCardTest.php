@@ -11,7 +11,7 @@
  *
  * @category   Bolt
  * @package    Bolt_Boltpay
- * @copyright  Copyright (c) 2024 Bolt Financial, Inc (https://www.bolt.com)
+ * @copyright  Copyright (c) 2024 Bolt Financial, Inc (https://www.boltapp.com)
  * @license    http://opensource.org/licenses/osl-3.0.php  Open Software License (OSL 3.0)
  */
 
@@ -21,6 +21,7 @@ use Bolt\Boltpay\Test\Unit\BoltTestCase;
 use Magento\Framework\App\Action\Context;
 use Bolt\Boltpay\Controller\Customer\CreditCard;
 use Magento\Framework\App\ViewInterface;
+use PHPUnit\Framework\Attributes\Test;
 
 /**
  * Class CreditCardTest
@@ -46,8 +47,8 @@ class CreditCardTest extends BoltTestCase
 
     protected function setUpInternal()
     {
-        $this->_context = $this->createPartialMock(Context::class, ['getView']);
-        $this->_view = $this->createPartialMock(
+        $this->_context = $this->createPartialMockWithMethods(Context::class, ['getView']);
+        $this->_view = $this->createPartialMockWithMethods(
             ViewInterface::class,
             [
                 'loadLayout', 'renderLayout', 'loadLayoutUpdates',
@@ -57,11 +58,10 @@ class CreditCardTest extends BoltTestCase
             ]
         );
         $this->_context->method('getView')->willReturn($this->_view);
-        $this->_mockTest = $this->getMockBuilder(CreditCard::class)
+        $this->_mockTest = $this->getMockBuilderWithMethods(CreditCard::class, null)
             ->setConstructorArgs([
                 $this->_context
             ])
-            ->enableProxyingToOriginalMethods()
             ->getMock();
     }
 
@@ -69,6 +69,7 @@ class CreditCardTest extends BoltTestCase
      * @test
      * @covers ::execute
      */
+    #[Test]
     public function execute()
     {
         $this->_view->expects(self::once())->method('loadLayout')->willReturnSelf();

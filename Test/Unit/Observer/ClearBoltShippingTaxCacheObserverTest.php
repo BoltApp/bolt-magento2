@@ -12,7 +12,7 @@
  * @category   Bolt
  * @package    Bolt_Boltpay
  *
- * @copyright  Copyright (c) 2017-2023 Bolt Financial, Inc (https://www.bolt.com)
+ * @copyright  Copyright (c) 2017-2023 Bolt Financial, Inc (https://www.boltapp.com)
  * @license    http://opensource.org/licenses/osl-3.0.php  Open Software License (OSL 3.0)
  */
 
@@ -25,6 +25,7 @@ use Magento\Framework\App\ObjectManager;
 use Magento\Framework\Event\Observer;
 use Magento\TestFramework\Helper\Bootstrap;
 use Magento\Framework\App\CacheInterface;
+use PHPUnit\Framework\Attributes\Test;
 
 /**
  * Class ClearBoltShippingTaxCacheObserver
@@ -67,6 +68,7 @@ class ClearBoltShippingTaxCacheObserverTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function execute()
     {
         $this->cache->save('test', 'test', [ShippingMethods::BOLT_SHIPPING_TAX_CACHE_TAG]);

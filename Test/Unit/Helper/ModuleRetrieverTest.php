@@ -11,7 +11,7 @@
  *
  * @category   Bolt
  * @package    Bolt_Boltpay
- * @copyright  Copyright (c) 2017-2024 Bolt Financial, Inc (https://www.bolt.com)
+ * @copyright  Copyright (c) 2017-2024 Bolt Financial, Inc (https://www.boltapp.com)
  * @license    http://opensource.org/licenses/osl-3.0.php  Open Software License (OSL 3.0)
  */
 
@@ -27,6 +27,7 @@ use Magento\Framework\DB\Adapter\AdapterInterface;
 use Magento\Framework\TestFramework\Unit\Helper\ObjectManager;
 use Bolt\Boltpay\Test\Unit\BoltTestCase;
 use Magento\TestFramework\Helper\Bootstrap;
+use PHPUnit\Framework\Attributes\Test;
 
 class ModuleRetrieverTest extends BoltTestCase
 {
@@ -52,6 +53,7 @@ class ModuleRetrieverTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function getInstalledModules_success_using_core_methods()
     {
         $actual = $this->moduleRetriever->getInstalledModules();
@@ -61,16 +63,22 @@ class ModuleRetrieverTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function getInstalledModules_success_using_database()
     {
         TestUtils::saveFeatureSwitch(Definitions::M2_ENABLE_MODULE_RETRIEVER_FROM_SETUP_MODULE_TABLE, true);
         $actual = $this->moduleRetriever->getInstalledModules();
-        $this->assertGreaterThan(1, count($actual));
+        // setup_module only lists modules that declare a setup_version. Magento 2.4.2 bundles third-party
+        // extensions that do (Vertex, for one); a bare 2.4.9 install has none besides this plugin
+        $this->assertContains('Bolt_Boltpay', array_map(function ($module) {
+            return $module->getName();
+        }, $actual));
     }
 
     /**
      * @test
      */
+    #[Test]
     public function getInstalledModules_fail_using_database()
     {
         TestUtils::saveFeatureSwitch(Definitions::M2_ENABLE_MODULE_RETRIEVER_FROM_SETUP_MODULE_TABLE, true);

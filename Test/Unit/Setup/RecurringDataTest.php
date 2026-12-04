@@ -11,7 +11,7 @@
  *
  * @category   Bolt
  * @package    Bolt_Boltpay
- * @copyright  Copyright (c) 2017-2024 Bolt Financial, Inc (https://www.bolt.com)
+ * @copyright  Copyright (c) 2017-2024 Bolt Financial, Inc (https://www.boltapp.com)
  * @license    http://opensource.org/licenses/osl-3.0.php  Open Software License (OSL 3.0)
  */
 
@@ -27,6 +27,7 @@ use Bolt\Boltpay\Helper\MetricsClient;
 use Magento\Framework\Setup\ModuleDataSetupInterface;
 use Magento\Framework\Setup\ModuleContextInterface;
 use Bolt\Boltpay\Helper\IntegrationManagement;
+use PHPUnit\Framework\Attributes\Test;
 /**
  * Class RecurringDataTest
  * @coversDefaultClass \Bolt\Boltpay\Setup\RecurringData
@@ -75,15 +76,15 @@ class RecurringDataTest extends BoltTestCase
 
     protected function setUpInternal()
     {
-        $this->fsManager = $this->createPartialMock(Manager::class, ['updateSwitchesFromBolt']);
-        $this->integrationManagement = $this->createPartialMock(IntegrationManagement::class, ['syncExistingIntegrationAclResources']);
-        $this->logHelper = $this->createPartialMock(LogHelper::class, ['addInfoLog']);
-        $this->metricsClient = $this->createPartialMock(MetricsClient::class, ['getCurrentTime', 'processMetric']);
-        $this->errorResponse = $this->createPartialMock(ErrorResponse::class, ['prepareErrorMessage']);
+        $this->fsManager = $this->createPartialMockWithMethods(Manager::class, ['updateSwitchesFromBolt']);
+        $this->integrationManagement = $this->createPartialMockWithMethods(IntegrationManagement::class, ['syncExistingIntegrationAclResources']);
+        $this->logHelper = $this->createPartialMockWithMethods(LogHelper::class, ['addInfoLog']);
+        $this->metricsClient = $this->createPartialMockWithMethods(MetricsClient::class, ['getCurrentTime', 'processMetric']);
+        $this->errorResponse = $this->createPartialMockWithMethods(ErrorResponse::class, ['prepareErrorMessage']);
         $this->setup = $this->createMock(ModuleDataSetupInterface::class);
         $this->context = $this->createMock(ModuleContextInterface::class);
 
-        $this->currentMock = $this->getMockBuilder(RecurringData::class)
+        $this->currentMock = $this->getMockBuilderWithMethods(RecurringData::class, null)
             ->setConstructorArgs([
                 $this->fsManager,
                 $this->logHelper,
@@ -91,7 +92,6 @@ class RecurringDataTest extends BoltTestCase
                 $this->errorResponse,
                 $this->integrationManagement,
             ])
-            ->enableProxyingToOriginalMethods()
             ->getMock();
     }
 
@@ -99,6 +99,7 @@ class RecurringDataTest extends BoltTestCase
      * @covers ::install
      * @test
      */
+    #[Test]
     public function install()
     {
         $this->metricsClient->expects(self::once())->method('getCurrentTime')->willReturnSelf();
@@ -111,6 +112,7 @@ class RecurringDataTest extends BoltTestCase
      * @covers ::install
      * @test
      */
+    #[Test]
     public function install_throwException()
     {
         $this->fsManager->expects(self::once())->method('updateSwitchesFromBolt')->willThrowException(new \Exception('Exception Message'));

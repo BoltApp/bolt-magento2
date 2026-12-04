@@ -11,7 +11,7 @@
  *
  * @category   Bolt
  * @package    Bolt_Boltpay
- * @copyright  Copyright (c) 2017-2024 Bolt Financial, Inc (https://www.bolt.com)
+ * @copyright  Copyright (c) 2017-2024 Bolt Financial, Inc (https://www.boltapp.com)
  * @license    http://opensource.org/licenses/osl-3.0.php  Open Software License (OSL 3.0)
  */
 
@@ -24,6 +24,8 @@ use Magento\Newsletter\Model\SubscriberFactory;
 use Bolt\Boltpay\Helper\Bugsnag;
 use Magento\Sales\Model\Order;
 use Magento\Quote\Model\Quote\Address;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Test;
 
 /**
  * @coversDefaultClass \Bolt\Boltpay\Helper\CheckboxesHandler
@@ -51,6 +53,11 @@ class CheckboxesHandlerTest extends BoltTestCase
     private $orderMock;
     private $subscriber;
 
+    /**
+     * @var CheckboxesHandler|\PHPUnit\Framework\MockObject\MockObject
+     */
+    private $currentMock;
+
 
     public function setUpInternal()
     {
@@ -65,24 +72,21 @@ class CheckboxesHandlerTest extends BoltTestCase
     }
 
     /**
-     * @param array $methods
-     * @param bool  $enableOriginalConstructor
-     * @param bool  $enableProxyingToOriginalMethods
+     * @param array|null $methods as for getMockBuilderWithMethods(); null doubles none
+     * @param bool       $enableOriginalConstructor
      */
     private function initCurrentMock(
         $methods = [],
-        $enableOriginalConstructor = true,
-        $enableProxyingToOriginalMethods = false
+        $enableOriginalConstructor = true
     ) {
-        $builder = $this->getMockBuilder(CheckboxesHandler::class)
+        $builder = $this->getMockBuilderWithMethods(CheckboxesHandler::class, $methods)
             ->setConstructorArgs(
                 [
                     $this->context,
                     $this->bugsnag,
                     $this->subscriberFactory
                 ]
-            )
-            ->setMethods($methods);
+            );
 
         if ($enableOriginalConstructor) {
             $builder->enableOriginalConstructor();
@@ -90,18 +94,13 @@ class CheckboxesHandlerTest extends BoltTestCase
             $builder->disableOriginalConstructor();
         }
 
-        if ($enableProxyingToOriginalMethods) {
-            $builder->enableProxyingToOriginalMethods();
-        } else {
-            $builder->disableProxyingToOriginalMethods();
-        }
-
         $this->currentMock = $builder->getMock();
     }
 
     private function subscribeToNewsletter_setup()
     {
-        $this->initCurrentMock([], true, true);
+        // a real CheckboxesHandler; PHPUnit 9 got one by proxying every method to the original
+        $this->initCurrentMock(null);
         $this->orderMock = $this->createMock(Order::class);
         $this->subscriber = $this->createMock(\Magento\Newsletter\Model\Subscriber::class);
         $this->subscriberFactory->method('create')->willReturn($this->subscriber);
@@ -111,6 +110,7 @@ class CheckboxesHandlerTest extends BoltTestCase
      * @test
      * @covers ::subscribeToNewsletter
      */
+    #[Test]
     public function subscribeToNewsletter_guestUser()
     {
         $this->subscribeToNewsletter_setup();
@@ -130,6 +130,7 @@ class CheckboxesHandlerTest extends BoltTestCase
      *
      * @covers ::subscribeToNewsletter
      */
+    #[Test]
     public function subscribeToNewsletter_loggedInUser()
     {
         $this->subscribeToNewsletter_setup();
@@ -146,10 +147,12 @@ class CheckboxesHandlerTest extends BoltTestCase
      * @dataProvider handleCheckboxesDataProvider
      * @covers ::handle
      */
+    #[Test]
+    #[DataProvider('handleCheckboxesDataProvider')]
     public function handle($checkboxes, $comment, $needSubscribe)
     {
         $this->initCurrentMock(['subscribeToNewsletter']);
-        $this->orderMock = $this->createPartialMock(
+        $this->orderMock = $this->createPartialMockWithMethods(
             Order::class,
             [
                 'save',
@@ -175,7 +178,7 @@ class CheckboxesHandlerTest extends BoltTestCase
         $this->currentMock->handle($this->orderMock, $checkboxes);
     }
 
-    public function handleCheckboxesDataProvider()
+    public static function handleCheckboxesDataProvider()
     {
         $checkbox1 = ['text'=>'Subscribe for our newsletter','category'=>'NEWSLETTER','is_custom_field'=>false,
                       'value'=>true,'features'=>['unknown']];

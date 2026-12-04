@@ -11,7 +11,7 @@
  *
  * @category   Bolt
  * @package    Bolt_Boltpay
- * @copyright  Copyright (c) 2017-2023 Bolt Financial, Inc (https://www.bolt.com)
+ * @copyright  Copyright (c) 2017-2023 Bolt Financial, Inc (https://www.boltapp.com)
  * @license    http://opensource.org/licenses/osl-3.0.php  Open Software License (OSL 3.0)
  */
 
@@ -23,6 +23,7 @@ use Bolt\Boltpay\Plugin\Magento\Sales\Model\AdminOrder\CreatePlugin;
 use Bolt\Boltpay\Helper\Config as ConfigHelper;
 use Magento\Backend\Model\Session\Quote as AdminCheckoutSession;
 use Magento\Sales\Model\AdminOrder\Create;
+use PHPUnit\Framework\Attributes\Test;
 
 /**
  * Class CreatePlugin
@@ -71,9 +72,9 @@ Room 1111',
 
     protected function setUpInternal()
     {
-        $this->configHelper = $this->createPartialMock(ConfigHelper::class, ['isStorePickupFeatureEnabled', 'isPickupInStoreShippingMethodCode', 'getPickupAddressData']);
-        $this->adminCheckoutSession = $this->createPartialMock(AdminCheckoutSession::class, ['setData', 'getData', 'unsetData']);
-        $this->createModel = $this->createPartialMock(Create::class, [
+        $this->configHelper = $this->createPartialMockWithMethods(ConfigHelper::class, ['isStorePickupFeatureEnabled', 'isPickupInStoreShippingMethodCode', 'getPickupAddressData']);
+        $this->adminCheckoutSession = $this->createPartialMockWithMethods(AdminCheckoutSession::class, ['setData', 'getData', 'unsetData']);
+        $this->createModel = $this->createPartialMockWithMethods(Create::class, [
             'getShippingAddress',
             'getData',
             'addData'
@@ -93,6 +94,7 @@ Room 1111',
      * @test
      * @covers ::beforeImportPostData
      */
+    #[Test]
     public function beforeImportPostData_ifStorePickupFeatureIsDisabled()
     {
         $this->configHelper->expects(self::once())->method('isStorePickupFeatureEnabled')->willReturn(false);
@@ -105,6 +107,7 @@ Room 1111',
      * @test
      * @covers ::beforeImportPostData
      */
+    #[Test]
     public function beforeImportPostData_ifCustomerChooseStorePickUpMethod()
     {
         $this->configHelper->expects(self::once())->method('isStorePickupFeatureEnabled')->willReturn(true);
@@ -124,6 +127,7 @@ Room 1111',
      * @test
      * @covers ::beforeImportPostData
      */
+    #[Test]
     public function beforeImportPostData_ifCustomerChooseShippingMethodIsStorePickup()
     {
         $this->configHelper->expects(self::once())->method('isStorePickupFeatureEnabled')->willReturn(true);
@@ -139,6 +143,7 @@ Room 1111',
      * @test
      * @covers ::beforeImportPostData
      */
+    #[Test]
     public function beforeImportPostData_ifCustomerChooseStorePickupMethodThenChooseAnotherMethod()
     {
         $this->configHelper->expects(self::once())->method('isStorePickupFeatureEnabled')->willReturn(true);

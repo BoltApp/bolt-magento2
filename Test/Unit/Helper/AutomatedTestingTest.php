@@ -12,7 +12,7 @@
  * @category   Bolt
  * @package    Bolt_Boltpay
  *
- * @copyright  Copyright (c) 2017-2024 Bolt Financial, Inc (https://www.bolt.com)
+ * @copyright  Copyright (c) 2017-2024 Bolt Financial, Inc (https://www.boltapp.com)
  * @license    http://opensource.org/licenses/osl-3.0.php  Open Software License (OSL 3.0)
  */
 
@@ -65,6 +65,7 @@ use Magento\Sales\Model\Order as ModelOrder;
 use Magento\Sales\Model\Order\Address as ModelOrderAddress;
 use Magento\Sales\Model\Order\Item as ModelOrderItem;
 use PHPUnit_Framework_MockObject_MockObject as MockObject;
+use PHPUnit\Framework\Attributes\Test;
 
 /**
  * @coversDefaultClass \Bolt\Boltpay\Helper\AutomatedTesting
@@ -202,8 +203,7 @@ class AutomatedTestingTest extends BoltTestCase
         $this->orderItemFactory = $this->createMock(OrderItemFactory::class);
         $this->addressFactory = $this->createMock(AddressFactory::class);
 
-        $this->currentMock = $this->getMockBuilder(AutomatedTestingHelper::class)
-            ->setMethods(['getAutomatedTestingConfig',
+        $this->currentMock = $this->getMockBuilderWithMethods(AutomatedTestingHelper::class, ['getAutomatedTestingConfig',
                 'getProduct',
                 'convertToStoreItem',
                 'createQuoteWithItem',
@@ -240,6 +240,7 @@ class AutomatedTestingTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function getAutomatedTestingConfig_exceptionThrown_returnsErrorString()
     {
         $this->currentMock->expects(static::once())->method('getProduct')->willThrowException(new Exception('test error'));
@@ -253,6 +254,7 @@ class AutomatedTestingTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function getAutomatedTestingConfig_noSimpleProductsFound_returnsErrorString()
     {
         $this->currentMock->expects(static::once())->method('getProduct')->with('simple')->willReturn(null);
@@ -265,10 +267,11 @@ class AutomatedTestingTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function getAutomatedTestingConfig_noShippingMethodsFound_returnsErrorString()
     {
         $product = $this->createMock(Product::class);
-        $this->currentMock->expects(static::exactly(3))->method('getProduct')->withConsecutive(['simple'], ['virtual'], ['sale'])->willReturn($product);
+        $this->currentMock->expects(static::exactly(3))->method('getProduct')->with(...self::consecutiveArgs(['simple'], ['virtual'], ['sale']))->willReturn($product);
         $this->currentMock->expects(static::exactly(3))->method('convertToStoreItem')->willReturn(null);
         $quote = $this->createMock(Quote::class);
         $this->currentMock->expects(static::once())->method('createQuoteWithItem')->willReturn($quote);
@@ -282,10 +285,11 @@ class AutomatedTestingTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function getAutomatedTestingConfig_noErrors_returnsSimpleVirtualAndSaleProducts()
     {
         $product = $this->createMock(Product::class);
-        $this->currentMock->expects(static::exactly(3))->method('getProduct')->withConsecutive(['simple'], ['virtual'], ['sale'])->willReturn($product);
+        $this->currentMock->expects(static::exactly(3))->method('getProduct')->with(...self::consecutiveArgs(['simple'], ['virtual'], ['sale']))->willReturn($product);
         $storeItem = $this->createMock(StoreItem::class);
         $this->currentMock->expects(static::exactly(3))->method('convertToStoreItem')->willReturn($storeItem);
         $address = $this->createMock(Address::class);
@@ -329,10 +333,11 @@ class AutomatedTestingTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function getAutomatedTestingConfig_noErrorsButNoVirtualProducts_returnsOnlySimpleProduct()
     {
         $product = $this->createMock(Product::class);
-        $this->currentMock->expects(static::exactly(3))->method('getProduct')->withConsecutive(['simple'], ['virtual'], ['sale'])->willReturn($product);
+        $this->currentMock->expects(static::exactly(3))->method('getProduct')->with(...self::consecutiveArgs(['simple'], ['virtual'], ['sale']))->willReturn($product);
         $storeItem = $this->createMock(StoreItem::class);
         $this->currentMock->expects(static::exactly(3))->method('convertToStoreItem')->willReturnOnConsecutiveCalls($storeItem, null, null);
         $address = $this->createMock(Address::class);
@@ -376,13 +381,14 @@ class AutomatedTestingTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function getProduct_returnsPhysicalProduct()
     {
-        $this->searchCriteriaBuilder->expects(static::exactly(3))->method('addFilter')->withConsecutive(
+        $this->searchCriteriaBuilder->expects(static::exactly(3))->method('addFilter')->with(...self::consecutiveArgs(
             ['status', \Magento\Catalog\Model\Product\Attribute\Source\Status::STATUS_ENABLED],
             ['visibility', \Magento\Catalog\Model\Product\Visibility::VISIBILITY_NOT_VISIBLE, 'neq'],
             ['type_id', 'physical']
-        )->willReturnSelf();
+        ))->willReturnSelf();
         $searchCriteria = $this->createMock(SearchCriteria::class);
         $this->searchCriteriaBuilder->expects(static::once())->method('create')->willReturn($searchCriteria);
         $productSearchResults = $this->createMock(ProductSearchResultsInterface::class);
@@ -399,13 +405,14 @@ class AutomatedTestingTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function getProduct_returnsSaleProduct()
     {
-        $this->searchCriteriaBuilder->expects(static::exactly(3))->method('addFilter')->withConsecutive(
+        $this->searchCriteriaBuilder->expects(static::exactly(3))->method('addFilter')->with(...self::consecutiveArgs(
             ['status', \Magento\Catalog\Model\Product\Attribute\Source\Status::STATUS_ENABLED],
             ['visibility', \Magento\Catalog\Model\Product\Visibility::VISIBILITY_NOT_VISIBLE, 'neq'],
             ['type_id', [\Magento\Catalog\Model\Product\Type::TYPE_SIMPLE, \Magento\Catalog\Model\Product\Type::TYPE_VIRTUAL], 'in']
-        )->willReturnSelf();
+        ))->willReturnSelf();
         $searchCriteria = $this->createMock(SearchCriteria::class);
         $this->searchCriteriaBuilder->expects(static::once())->method('create')->willReturn($searchCriteria);
         $productSearchResults = $this->createMock(ProductSearchResultsInterface::class);
@@ -428,13 +435,14 @@ class AutomatedTestingTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function getProduct_returnsNull_ifNoProductSatisfiesConditions()
     {
-        $this->searchCriteriaBuilder->expects(static::exactly(3))->method('addFilter')->withConsecutive(
+        $this->searchCriteriaBuilder->expects(static::exactly(3))->method('addFilter')->with(...self::consecutiveArgs(
             ['status', \Magento\Catalog\Model\Product\Attribute\Source\Status::STATUS_ENABLED],
             ['visibility', \Magento\Catalog\Model\Product\Visibility::VISIBILITY_NOT_VISIBLE, 'neq'],
             ['type_id', 'physical']
-        )->willReturnSelf();
+        ))->willReturnSelf();
         $searchCriteria = $this->createMock(SearchCriteria::class);
         $this->searchCriteriaBuilder->expects(static::once())->method('create')->willReturn($searchCriteria);
         $productSearchResults = $this->createMock(ProductSearchResultsInterface::class);
@@ -446,6 +454,7 @@ class AutomatedTestingTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function convertToStoreItem_returnsNull_ifProductIsNull()
     {
         static::assertEquals(null, TestHelper::invokeMethod($this->currentMock, 'convertToStoreItem', [null, 'virtual']));
@@ -454,6 +463,7 @@ class AutomatedTestingTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function convertToStoreItem_returnsStoreItem_ifProductIsNotNull()
     {
         $product = $this->createMock(Product::class);
@@ -472,6 +482,7 @@ class AutomatedTestingTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function createQuoteWithItem_returnsQuote()
     {
         $this->quoteManagement->expects(static::once())->method('createEmptyCart')->willReturn(1);
@@ -500,6 +511,7 @@ class AutomatedTestingTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function getShippingMethods_returnsEmptyArray_ifNoShippingMethods()
     {
         $address = $this->createMock(Address::class);
@@ -512,9 +524,10 @@ class AutomatedTestingTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function getShippingMethods_returnsCorrectShippingMethods()
     {
-        $address = $this->createPartialMock(Address::class, ['getGroupedAllShippingRates', 'setCollectShippingRates', 'setShippingMethod', 'save']);
+        $address = $this->createPartialMockWithMethods(Address::class, ['getGroupedAllShippingRates', 'setCollectShippingRates', 'setShippingMethod', 'save']);
         $quote = $this->createMock(Quote::class);
         $quote->expects(static::once())->method('getShippingAddress')->willReturn($address);
         $rate = $this->createMock(Rate::class);
@@ -539,6 +552,7 @@ class AutomatedTestingTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function getPastOrder_returnsOrderWithNonZeroTaxAndDiscount()
     {
         $sortOrder = $this->createMock(SortOrder::class);
@@ -546,10 +560,10 @@ class AutomatedTestingTest extends BoltTestCase
         $this->sortOrderBuilder->expects(static::once())->method('setDirection')->with('DESC')->willReturnSelf();
         $this->sortOrderBuilder->expects(static::once())->method('create')->willReturn($sortOrder);
 
-        $this->searchCriteriaBuilder->expects(static::exactly(2))->method('addFilter')->withConsecutive(
+        $this->searchCriteriaBuilder->expects(static::exactly(2))->method('addFilter')->with(...self::consecutiveArgs(
             ['discount_amount', 0, 'lt'],
             ['tax_amount', 0, 'gt']
-        )->willReturnSelf();
+        ))->willReturnSelf();
 
         $searchCriteria = $this->createMock(SearchCriteria::class);
         $this->searchCriteriaBuilder->expects(static::exactly(2))->method('setPageSize')->with(1)->willReturnSelf();
@@ -567,6 +581,7 @@ class AutomatedTestingTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function getPastOrder_returnsDefaultOrder()
     {
         $sortOrder = $this->createMock(SortOrder::class);
@@ -574,10 +589,10 @@ class AutomatedTestingTest extends BoltTestCase
         $this->sortOrderBuilder->expects(static::once())->method('setDirection')->with('DESC')->willReturnSelf();
         $this->sortOrderBuilder->expects(static::once())->method('create')->willReturn($sortOrder);
 
-        $this->searchCriteriaBuilder->expects(static::exactly(2))->method('addFilter')->withConsecutive(
+        $this->searchCriteriaBuilder->expects(static::exactly(2))->method('addFilter')->with(...self::consecutiveArgs(
             ['discount_amount', 0, 'lt'],
             ['tax_amount', 0, 'gt']
-        )->willReturnSelf();
+        ))->willReturnSelf();
 
         $searchCriteria = $this->createMock(SearchCriteria::class);
         $this->searchCriteriaBuilder->expects(static::exactly(2))->method('setPageSize')->with(1)->willReturnSelf();
@@ -595,6 +610,7 @@ class AutomatedTestingTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function convertToAddress_returnsNull_ifAddressIsNull()
     {
         static::assertEquals(null, TestHelper::invokeMethod($this->currentMock, 'convertToAddress', [null]));
@@ -603,6 +619,7 @@ class AutomatedTestingTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function convertToOrder_returnsNull_ifOrderIsNull()
     {
         static::assertEquals(null, TestHelper::invokeMethod($this->currentMock, 'convertToOrder', [null]));
@@ -611,6 +628,7 @@ class AutomatedTestingTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function convertToAddress_returnsAddress_ifAddressIsNotNull()
     {
         $addressIn = $this->createMock(ModelOrderAddress::class);
@@ -638,6 +656,7 @@ class AutomatedTestingTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function convertToOrder_returnsOrder_ifOrderIsNotNull()
     {
         $orderIn = $this->createMock(ModelOrder::class);

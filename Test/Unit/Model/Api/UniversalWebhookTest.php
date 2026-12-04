@@ -11,7 +11,7 @@
  *
  * @category   Bolt
  * @package    Bolt_Boltpay
- * @copyright  Copyright (c) 2017-2024 Bolt Financial, Inc (https://www.bolt.com)
+ * @copyright  Copyright (c) 2017-2024 Bolt Financial, Inc (https://www.boltapp.com)
  * @license    http://opensource.org/licenses/osl-3.0.php  Open Software License (OSL 3.0)
  */
 
@@ -23,6 +23,7 @@ use Bolt\Boltpay\Test\Unit\TestHelper;
 use Magento\TestFramework\Helper\Bootstrap;
 use Bolt\Boltpay\Api\OrderManagementInterface;
 use Bolt\Boltpay\Exception\BoltException;
+use PHPUnit\Framework\Attributes\Test;
 
 class UniversalWebhookTest extends BoltTestCase
 {
@@ -54,6 +55,7 @@ class UniversalWebhookTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function updateOrder_returnsTrue()
     {
         $type = 'testType';
@@ -88,6 +90,7 @@ class UniversalWebhookTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function updateOrder_returnsFalse()
     {
         $type = 'testType';

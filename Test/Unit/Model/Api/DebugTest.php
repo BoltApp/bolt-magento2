@@ -11,7 +11,7 @@
  *
  * @category   Bolt
  * @package    Bolt_Boltpay
- * @copyright  Copyright (c) 2017-2024 Bolt Financial, Inc (https://www.bolt.com)
+ * @copyright  Copyright (c) 2017-2024 Bolt Financial, Inc (https://www.boltapp.com)
  * @license    http://opensource.org/licenses/osl-3.0.php  Open Software License (OSL 3.0)
  */
 
@@ -30,6 +30,7 @@ use Magento\Store\Api\WebsiteRepositoryInterface;
 use Magento\Store\Model\ScopeInterface;
 use Magento\Store\Model\StoreManagerInterface;
 use Magento\TestFramework\Helper\Bootstrap;
+use PHPUnit\Framework\Attributes\Test;
 
 /**
  * Class DebugTest
@@ -183,6 +184,7 @@ class DebugTest extends BoltTestCase
      *
      * @covers ::debug
      */
+    #[Test]
     public function debug_successful()
     {
         $this->createRequest([]);
@@ -193,14 +195,14 @@ class DebugTest extends BoltTestCase
             Hook::class,
             'apiHelper'
         );
-        $apiHelperProperty->setAccessible(true);
+        TestHelper::makeAccessible($apiHelperProperty);
         $apiHelperProperty->setValue($hookHelper, $stubApiHelper);
 
         $orderHelperProperty = new \ReflectionProperty(
             Debug::class,
             'hookHelper'
         );
-        $orderHelperProperty->setAccessible(true);
+        TestHelper::makeAccessible($orderHelperProperty);
         $orderHelperProperty->setValue($this->debug, $hookHelper);
         $this->debug->debug();
         $response = json_decode(TestHelper::getProperty($this->debug, 'response')->getBody(), true);

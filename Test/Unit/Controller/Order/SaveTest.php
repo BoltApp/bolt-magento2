@@ -11,7 +11,7 @@
  *
  * @category   Bolt
  * @package    Bolt_Boltpay
- * @copyright  Copyright (c) 2017-2023 Bolt Financial, Inc (https://www.bolt.com)
+ * @copyright  Copyright (c) 2017-2023 Bolt Financial, Inc (https://www.boltapp.com)
  * @license    http://opensource.org/licenses/osl-3.0.php  Open Software License (OSL 3.0)
  */
 
@@ -32,6 +32,8 @@ use Magento\Sales\Model\Order;
 use Magento\Quote\Model\Quote;
 use Bolt\Boltpay\Test\Unit\BoltTestCase;
 use PHPUnit_Framework_MockObject_MockObject as MockObject;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Test;
 
 /**
  * Class HintsTest
@@ -105,6 +107,7 @@ class SaveTest extends BoltTestCase
      *
      * @covers ::__construct
      */
+    #[Test]
     public function constructor_always_setsInternalProperties()
     {
         $instance = new Save(
@@ -131,6 +134,8 @@ class SaveTest extends BoltTestCase
      *
      * @dataProvider executeProvider
      */
+    #[Test]
+    #[DataProvider('executeProvider')]
     public function execute_HappyPath($isPPCCase)
     {
         $result = [
@@ -158,9 +163,7 @@ class SaveTest extends BoltTestCase
 
         $this->orderHelper->method('saveUpdateOrder')->willReturn([$this->quoteMock, $this->orderMock]);
 
-        $checkoutSession = $this->getMockBuilder(Session::class)
-            ->disableOriginalConstructor()
-            ->setMethods([
+        $checkoutSession = $this->getMockBuilderWithMethods(Session::class, [
                 'setLastQuoteId',
                 'setLastSuccessQuoteId',
                 'clearHelperData',
@@ -171,6 +174,7 @@ class SaveTest extends BoltTestCase
                 'setLastOrderStatus',
                 'getQuote'
             ])
+            ->disableOriginalConstructor()
             ->getMock();
 
         //clearQuoteSession
@@ -195,8 +199,7 @@ class SaveTest extends BoltTestCase
             $checkoutSession->method('replaceQuote')->with($this->quoteMock);
         }
 
-        $save = $this->getMockBuilder(Save::class)
-            ->setMethods([
+        $save = $this->getMockBuilderWithMethods(Save::class, [
                 'getRequest',
                 'replaceQuote',
                 'clearQuoteSession',
@@ -218,7 +221,7 @@ class SaveTest extends BoltTestCase
         $save->execute();
     }
 
-    public function executeProvider()
+    public static function executeProvider()
     {
         return [[true], [false]];
     }
@@ -226,6 +229,7 @@ class SaveTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function execute_Exception()
     {
         $expected = [
@@ -253,8 +257,7 @@ class SaveTest extends BoltTestCase
             ->getMock();
         $jsonFactory->method('create')->willReturn($json);
 
-        $save = $this->getMockBuilder(Save::class)
-            ->setMethods(['getRequest'])
+        $save = $this->getMockBuilderWithMethods(Save::class, ['getRequest'])
             ->setConstructorArgs([
                 $this->context,
                 $jsonFactory,

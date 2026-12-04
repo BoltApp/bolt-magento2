@@ -12,7 +12,7 @@
  * @category   Bolt
  * @package    Bolt_Boltpay
  *
- * @copyright  Copyright (c) 2017-2023 Bolt Financial, Inc (https://www.bolt.com)
+ * @copyright  Copyright (c) 2017-2023 Bolt Financial, Inc (https://www.boltapp.com)
  * @license    http://opensource.org/licenses/osl-3.0.php  Open Software License (OSL 3.0)
  */
 
@@ -20,6 +20,8 @@ namespace Bolt\Boltpay\Test\Unit\Observer\Adminhtml;
 
 use Bolt\Boltpay\Observer\Adminhtml\ActionPredispatch;
 use Bolt\Boltpay\Test\Unit\BoltTestCase;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Test;
 
 /**
  * @coversDefaultClass \Bolt\Boltpay\Observer\Adminhtml\ActionPredispatch
@@ -42,6 +44,7 @@ class ActionPredispatchTest extends BoltTestCase
      *
      * @covers ::__construct
      */
+    #[Test]
     public function __construct_always_setsInternalProperty()
     {
         $instance = new ActionPredispatch($this->eventsForThirdPartyModulesMock);
@@ -62,6 +65,8 @@ class ActionPredispatchTest extends BoltTestCase
      * @param string $action
      * @param array  $expectedThirdPartyEvents
      */
+    #[Test]
+    #[DataProvider('execute_withVariousActionProvider')]
     public function execute_withVariousActions_dispatchesThirdPartyEvents(
         $route,
         $controller,
@@ -76,16 +81,16 @@ class ActionPredispatchTest extends BoltTestCase
         $observer = new \Magento\Framework\Event\Observer(['request' => $request]);
         $this->eventsForThirdPartyModulesMock->expects(static::exactly(count($expectedThirdPartyEvents)))
             ->method('dispatchEvent')
-            ->withConsecutive(
+            ->with(...self::consecutiveArgs(
                 ...array_chunk($expectedThirdPartyEvents, 1)
-            );
+            ));
         $this->currentMock->execute($observer);
     }
 
     /**
      * Data provider for {@see execute_withVariousActions_dispatchesThirdPartyEvents}
      */
-    public function execute_withVariousActionProvider()
+    public static function execute_withVariousActionProvider()
     {
         return [
             [
@@ -129,8 +134,7 @@ class ActionPredispatchTest extends BoltTestCase
         $this->eventsForThirdPartyModulesMock = $this->createMock(
             \Bolt\Boltpay\Model\EventsForThirdPartyModules::class
         );
-        $this->currentMock = $this->getMockBuilder(ActionPredispatch::class)
-            ->setMethods(null)
+        $this->currentMock = $this->getMockBuilderWithMethods(ActionPredispatch::class, null)
             ->setConstructorArgs([$this->eventsForThirdPartyModulesMock])
             ->getMock();
     }

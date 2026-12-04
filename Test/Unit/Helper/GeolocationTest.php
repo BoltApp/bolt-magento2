@@ -11,7 +11,7 @@
  *
  * @category   Bolt
  * @package    Bolt_Boltpay
- * @copyright  Copyright (c) 2024 Bolt Financial, Inc (https://www.bolt.com)
+ * @copyright  Copyright (c) 2024 Bolt Financial, Inc (https://www.boltapp.com)
  * @license    http://opensource.org/licenses/osl-3.0.php  Open Software License (OSL 3.0)
  */
 
@@ -25,6 +25,7 @@ use Bolt\Boltpay\Helper\Bugsnag;
 use Bolt\Boltpay\Model\HttpClientAdapterFactory;
 use Bolt\Boltpay\Model\HttpClientAdapter;
 use Magento\Framework\App\CacheInterface;
+use PHPUnit\Framework\Attributes\Test;
 
 /**
  * Class GeolocationTest
@@ -72,13 +73,12 @@ class GeolocationTest extends BoltTestCase
      */
     public function setUpInternal()
     {
-        $this->context = $this->createPartialMock(Context::class, ['getMpGiftCards']);
-        $this->configHelper = $this->createPartialMock(ConfigHelper::class, ['getGeolocationApiKey', 'getClientIp']);
-        $this->bugsnag = $this->createPartialMock(Bugsnag::class, ['notifyException']);
-        $this->httpClientAdapterFactory = $this->createPartialMock(HttpClientAdapterFactory::class, ['create', 'setUri', 'setConfig', 'request', 'getBody']);
-        $this->cache = $this->createPartialMock(CacheInterface::class, ['save', 'load', 'getFrontend', 'remove', 'clean']);
-        $this->mock = $this->getMockBuilder(Geolocation::class)
-            ->setMethods(['getLocationJson'])
+        $this->context = $this->createPartialMockWithMethods(Context::class, ['getMpGiftCards']);
+        $this->configHelper = $this->createPartialMockWithMethods(ConfigHelper::class, ['getGeolocationApiKey', 'getClientIp']);
+        $this->bugsnag = $this->createPartialMockWithMethods(Bugsnag::class, ['notifyException']);
+        $this->httpClientAdapterFactory = $this->createPartialMockWithMethods(HttpClientAdapterFactory::class, ['create', 'setUri', 'setConfig', 'request', 'getBody']);
+        $this->cache = $this->createPartialMockWithMethods(CacheInterface::class, ['save', 'load', 'getFrontend', 'remove', 'clean']);
+        $this->mock = $this->getMockBuilderWithMethods(Geolocation::class, ['getLocationJson'])
             ->setConstructorArgs(
                 [
                     $this->context,
@@ -97,6 +97,7 @@ class GeolocationTest extends BoltTestCase
      *
      * @covers ::__construct
      */
+    #[Test]
     public function constructor_always_setsInternalProperties()
     {
         $instance = new Geolocation(
@@ -116,6 +117,7 @@ class GeolocationTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function getLocationJson_withEmptyApiKey()
     {
         $this->configHelper->expects(self::once())->method('getGeolocationApiKey')->willReturn(null);
@@ -125,6 +127,7 @@ class GeolocationTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function getLocationJson_withLocationIsGetFromCache()
     {
         $this->configHelper->expects(self::once())->method('getGeolocationApiKey')->willReturn(self::API_KEY);
@@ -136,6 +139,7 @@ class GeolocationTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function getLocationJson_withLocationIsNotGetFromCache()
     {
         $this->configHelper->expects(self::once())->method('getGeolocationApiKey')->willReturn(self::API_KEY);
@@ -158,6 +162,7 @@ class GeolocationTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function getLocationJson_throwException()
     {
         $this->configHelper->expects(self::once())->method('getGeolocationApiKey')->willReturn(self::API_KEY);

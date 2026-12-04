@@ -11,7 +11,7 @@
  *
  * @category   Bolt
  * @package    Bolt_Boltpay
- * @copyright  Copyright (c) 2017-2023 Bolt Financial, Inc (https://www.bolt.com)
+ * @copyright  Copyright (c) 2017-2023 Bolt Financial, Inc (https://www.boltapp.com)
  * @license    http://opensource.org/licenses/osl-3.0.php  Open Software License (OSL 3.0)
  */
 
@@ -27,6 +27,7 @@ use Bolt\Boltpay\Helper\Session as SessionHelper;
 use Bolt\Boltpay\Helper\Cart as CartHelper;
 use Magento\Quote\Model\Quote\Item;
 use Magento\Quote\Model\Quote;
+use PHPUnit\Framework\Attributes\Test;
 
 /**
  * Class SalesRuleActionDiscountPluginTest
@@ -55,15 +56,15 @@ class SalesRuleActionDiscountPluginTest extends BoltTestCase
     public function setUpInternal()
     {
         $this->subject = $this->createMock(AbstractDiscount::class);
-        $this->sessionHelper = $this->createPartialMock(
+        $this->sessionHelper = $this->createPartialMockWithMethods(
             SessionHelper::class,
             ['getCheckoutSession']
         );
-        $this->checkoutSession = $this->createPartialMock(
+        $this->checkoutSession = $this->createPartialMockWithMethods(
             CheckoutSession::class,
             ['setBoltNeedCollectSaleRuleDiscounts']
         );
-        $this->cartHelper = $this->createPartialMock(
+        $this->cartHelper = $this->createPartialMockWithMethods(
             CartHelper::class,
             ['isCollectDiscountsByPlugin']
         );
@@ -80,17 +81,16 @@ class SalesRuleActionDiscountPluginTest extends BoltTestCase
      * @test
      * @covers ::afterCalculate
      */
+    #[Test]
     public function afterCalculate_saveSaleRuleIdToCheckoutSession()
     {
-        $rule = $this->getMockBuilder(DataObject::class)
-            ->setMethods(['getId'])
+        $rule = $this->getMockBuilderWithMethods(DataObject::class, ['getId'])
             ->disableOriginalConstructor()
             ->getMock();
         $rule->expects(self::once())
             ->method('getId')
             ->willReturn(2);
-        $item = $this->getMockBuilder(Item::class)
-            ->setMethods(['getQuote'])
+        $item = $this->getMockBuilderWithMethods(Item::class, ['getQuote'])
             ->disableOriginalConstructor()
             ->getMock();
         $quote = $this->getMockBuilder(Quote::class)

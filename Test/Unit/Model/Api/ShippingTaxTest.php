@@ -11,7 +11,7 @@
  *
  * @category   Bolt
  * @package    Bolt_Boltpay
- * @copyright  Copyright (c) 2024 Bolt Financial, Inc (https://www.bolt.com)
+ * @copyright  Copyright (c) 2024 Bolt Financial, Inc (https://www.boltapp.com)
  * @license    http://opensource.org/licenses/osl-3.0.php  Open Software License (OSL 3.0)
  */
 
@@ -40,6 +40,7 @@ use Bolt\Boltpay\Model\RequestFactory as BoltRequestFactory;
 use Magento\Store\Api\WebsiteRepositoryInterface;
 use Magento\Store\Model\StoreManagerInterface;
 use Bolt\Boltpay\Model\ErrorResponse;
+use PHPUnit\Framework\Attributes\Test;
 
 /**
  * Class ShippingTaxTest
@@ -195,6 +196,7 @@ class ShippingTaxTest extends BoltTestCase
      *
      * @covers ::throwUnknownQuoteIdException
      */
+    #[Test]
     public function throwUnknownQuoteIdException()
     {
         $this->expectException(LocalizedException::class);
@@ -212,6 +214,7 @@ class ShippingTaxTest extends BoltTestCase
      *
      * @covers ::getQuoteById
      */
+    #[Test]
     public function getQuoteById()
     {
         $quote = TestUtils::createQuote();
@@ -225,6 +228,7 @@ class ShippingTaxTest extends BoltTestCase
      *
      * @covers ::reformatAddressData
      */
+    #[Test]
     public function reformatAddressData()
     {
         $addressData = [
@@ -256,6 +260,7 @@ class ShippingTaxTest extends BoltTestCase
      *
      * @covers ::validateAddressData
      */
+    #[Test]
     public function validateAddressData()
     {
         $addressData = [
@@ -270,6 +275,7 @@ class ShippingTaxTest extends BoltTestCase
      *
      * @covers ::validateEmail
      */
+    #[Test]
     public function validateEmail_valid()
     {
         $this->shippingTax->validateEmail(self::EMAIL);
@@ -281,6 +287,7 @@ class ShippingTaxTest extends BoltTestCase
      *
      * @covers ::validateEmail
      */
+    #[Test]
     public function validateEmail_invalid()
     {
         $invalidEmail = 'invalid email';
@@ -297,6 +304,7 @@ class ShippingTaxTest extends BoltTestCase
      *
      * @covers ::loadQuote
      */
+    #[Test]
     public function loadQuote_happyPath()
     {
         $quote = TestUtils::createQuote();
@@ -310,6 +318,7 @@ class ShippingTaxTest extends BoltTestCase
      *
      * @covers ::loadQuote
      */
+    #[Test]
     public function loadQuote_throwUnknownQuoteIdException()
     {
         $this->expectException(LocalizedException::class);
@@ -323,6 +332,7 @@ class ShippingTaxTest extends BoltTestCase
      *
      * @covers ::execute
      */
+    #[Test]
     public function execute_WebApiException()
     {
         $quote = TestUtils::createQuote();
@@ -352,6 +362,7 @@ class ShippingTaxTest extends BoltTestCase
      *
      * @covers ::handleRequest
      */
+    #[Test]
     public function handleRequest_WebApiException()
     {
         $quote = TestUtils::createQuote();
@@ -375,6 +386,7 @@ class ShippingTaxTest extends BoltTestCase
      *
      * @covers ::execute
      */
+    #[Test]
     public function execute_BoltException()
     {
         $this->createRequest([]);
@@ -398,14 +410,14 @@ class ShippingTaxTest extends BoltTestCase
             HookHelper::class,
             'apiHelper'
         );
-        $apiHelperProperty->setAccessible(true);
+        TestHelper::makeAccessible($apiHelperProperty);
         $apiHelperProperty->setValue($hookHelper, $stubApiHelper);
 
         $hookHelperProperty = new \ReflectionProperty(
             ShippingTax::class,
             'hookHelper'
         );
-        $hookHelperProperty->setAccessible(true);
+        TestHelper::makeAccessible($hookHelperProperty);
         $hookHelperProperty->setValue($this->shippingTax, $hookHelper);
         $this->assertNull($this->shippingTax->execute($cart, $shipping_address));
         $response = json_decode(TestHelper::getProperty($this->shippingTax, 'response')->getBody(), true);
@@ -426,6 +438,7 @@ class ShippingTaxTest extends BoltTestCase
      *
      * @covers ::handleRequest
      */
+    #[Test]
     public function handleRequest_BoltException()
     {
         $quote = TestUtils::createQuote(['store_id' => $this->storeId]);
@@ -453,6 +466,7 @@ class ShippingTaxTest extends BoltTestCase
      *
      * @covers ::execute
      */
+    #[Test]
     public function execute_Exception()
     {
         $cart = [
@@ -470,6 +484,7 @@ class ShippingTaxTest extends BoltTestCase
      *
      * @covers ::handleRequest
      */
+    #[Test]
     public function handleRequest_Exception()
     {
         $cart = [
@@ -492,6 +507,7 @@ class ShippingTaxTest extends BoltTestCase
      *
      * @covers ::execute
      */
+    #[Test]
     public function execute_happyPath()
     {
         $this->createRequest([]);
@@ -521,19 +537,17 @@ class ShippingTaxTest extends BoltTestCase
             HookHelper::class,
             'apiHelper'
         );
-        $apiHelperProperty->setAccessible(true);
+        TestHelper::makeAccessible($apiHelperProperty);
         $apiHelperProperty->setValue($hookHelper, $stubApiHelper);
 
         $hookHelperProperty = new \ReflectionProperty(
             Shipping::class,
             'hookHelper'
         );
-        $hookHelperProperty->setAccessible(true);
+        TestHelper::makeAccessible($hookHelperProperty);
         $hookHelperProperty->setValue($this->shippingTax, $hookHelper);
 
-        $shippingMethodManagement = $this->getMockBuilder(\Magento\Quote\Api\Data\ShippingMethodInterface::class)
-                ->disableOriginalConstructor()
-                ->setMethods([
+        $shippingMethodManagement = $this->getMockBuilderWithMethods(\Magento\Quote\Api\Data\ShippingMethodInterface::class, [
                     'getCarrierTitle',
                     'setCarrierTitle',
                     'getCarrierCode',
@@ -557,22 +571,22 @@ class ShippingTaxTest extends BoltTestCase
                     'getPriceInclTax',
                     'setPriceInclTax'
                 ])
+                ->disableOriginalConstructor()
                 ->getMock();
         $shippingMethodManagement->method('getCarrierTitle')->willReturn('Carrier Title');
         $shippingMethodManagement->method('getMethodTitle')->willReturn('Method Title');
         $shippingMethodManagement->method('getCarrierCode')->willReturn('carrier_code');
         $shippingMethodManagement->method('getMethodCode')->willReturn('method_code');
         $shippingMethodManagement->method('getAmount')->willReturn(100);
-        $shipmentEstimationInterface = $this->getMockBuilder(\Magento\Quote\Api\ShipmentEstimationInterface::class)
+        $shipmentEstimationInterface = $this->getMockBuilderWithMethods(\Magento\Quote\Api\ShipmentEstimationInterface::class, ['estimateByExtendedAddress'])
                 ->disableOriginalConstructor()
-                ->setMethods(['estimateByExtendedAddress'])
                 ->getMock();
         $shipmentEstimationInterface->method('estimateByExtendedAddress')->willReturn([$shippingMethodManagement]);
         $shippingMethodManagement = new \ReflectionProperty(
             Shipping::class,
             'shippingMethodManagement'
         );
-        $shippingMethodManagement->setAccessible(true);
+        TestHelper::makeAccessible($shippingMethodManagement);
         $shippingMethodManagement->setValue($this->shippingTax, $shipmentEstimationInterface);
 
         $result = $this->shippingTax->execute($cart, $shipping_address, ['some' => 'result']);
@@ -593,6 +607,7 @@ class ShippingTaxTest extends BoltTestCase
      * @test
      * @throws \ReflectionException
      */
+    #[Test]
     public function handleRequest_happyPath()
     {
         $this->createRequest([]);
@@ -622,19 +637,17 @@ class ShippingTaxTest extends BoltTestCase
             HookHelper::class,
             'apiHelper'
         );
-        $apiHelperProperty->setAccessible(true);
+        TestHelper::makeAccessible($apiHelperProperty);
         $apiHelperProperty->setValue($hookHelper, $stubApiHelper);
 
         $hookHelperProperty = new \ReflectionProperty(
             Shipping::class,
             'hookHelper'
         );
-        $hookHelperProperty->setAccessible(true);
+        TestHelper::makeAccessible($hookHelperProperty);
         $hookHelperProperty->setValue($this->shippingTax, $hookHelper);
 
-        $shippingMethodManagement = $this->getMockBuilder(\Magento\Quote\Api\Data\ShippingMethodInterface::class)
-            ->disableOriginalConstructor()
-            ->setMethods([
+        $shippingMethodManagement = $this->getMockBuilderWithMethods(\Magento\Quote\Api\Data\ShippingMethodInterface::class, [
                 'getCarrierTitle',
                 'setCarrierTitle',
                 'getCarrierCode',
@@ -658,22 +671,22 @@ class ShippingTaxTest extends BoltTestCase
                 'getPriceInclTax',
                 'setPriceInclTax'
             ])
+            ->disableOriginalConstructor()
             ->getMock();
         $shippingMethodManagement->method('getCarrierTitle')->willReturn('Carrier Title');
         $shippingMethodManagement->method('getMethodTitle')->willReturn('Method Title');
         $shippingMethodManagement->method('getCarrierCode')->willReturn('carrier_code');
         $shippingMethodManagement->method('getMethodCode')->willReturn('method_code');
         $shippingMethodManagement->method('getAmount')->willReturn(100);
-        $shipmentEstimationInterface = $this->getMockBuilder(\Magento\Quote\Api\ShipmentEstimationInterface::class)
+        $shipmentEstimationInterface = $this->getMockBuilderWithMethods(\Magento\Quote\Api\ShipmentEstimationInterface::class, ['estimateByExtendedAddress'])
             ->disableOriginalConstructor()
-            ->setMethods(['estimateByExtendedAddress'])
             ->getMock();
         $shipmentEstimationInterface->method('estimateByExtendedAddress')->willReturn([$shippingMethodManagement]);
         $shippingMethodManagement = new \ReflectionProperty(
             Shipping::class,
             'shippingMethodManagement'
         );
-        $shippingMethodManagement->setAccessible(true);
+        TestHelper::makeAccessible($shippingMethodManagement);
         $shippingMethodManagement->setValue($this->shippingTax, $shipmentEstimationInterface);
 
         $result = $this->shippingTax->execute($cart, $shipping_address, ['some' => 'result']);
@@ -696,6 +709,7 @@ class ShippingTaxTest extends BoltTestCase
      *
      * @covers ::populateAddress
      */
+    #[Test]
     public function populateAddress()
     {
         $addressData = [

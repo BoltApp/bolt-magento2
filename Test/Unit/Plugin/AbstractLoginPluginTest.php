@@ -11,7 +11,7 @@
  *
  * @category   Bolt
  * @package    Bolt_Boltpay
- * @copyright  Copyright (c) 2024 Bolt Financial, Inc (https://www.bolt.com)
+ * @copyright  Copyright (c) 2024 Bolt Financial, Inc (https://www.boltapp.com)
  * @license    http://opensource.org/licenses/osl-3.0.php  Open Software License (OSL 3.0)
  */
 
@@ -30,7 +30,9 @@ use Magento\Store\Model\StoreManagerInterface;
 use Magento\Customer\Model\Session;
 use Bolt\Boltpay\Helper\Config;
 use Magento\Customer\Controller\Ajax\Login;
-use Zend\Stdlib\Parameters;
+use Laminas\Stdlib\Parameters;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Test;
 
 /**
  * @coversDefaultClass \Bolt\Boltpay\Plugin\AbstractLoginPlugin
@@ -106,6 +108,8 @@ class AbstractLoginPluginTest extends BoltTestCase
      * @param $isLoggedIn
      * @throws \ReflectionException
      */
+    #[Test]
+    #[DataProvider('dataProvider_isCustomerLoggedIn')]
     public function isCustomerLoggedIn($isLoggedIn)
     {
         if ($isLoggedIn) {
@@ -114,7 +118,7 @@ class AbstractLoginPluginTest extends BoltTestCase
         $this->assertEquals($isLoggedIn, TestHelper::invokeMethod($this->abstractLoginPlugin, 'isCustomerLoggedIn'));
     }
 
-    public function dataProvider_isCustomerLoggedIn()
+    public static function dataProvider_isCustomerLoggedIn()
     {
         return [
             [false], [true]
@@ -125,6 +129,7 @@ class AbstractLoginPluginTest extends BoltTestCase
      * @test
      * @throws \ReflectionException
      */
+    #[Test]
     public function hasCart_withQuoteItems()
     {
         $quote = TestUtils::createQuote();
@@ -135,7 +140,7 @@ class AbstractLoginPluginTest extends BoltTestCase
 
         $reflection = TestHelper::getReflectedClass(get_parent_class($this->abstractLoginPlugin));
         $reflectionProperty = $reflection->getProperty('checkoutSession');
-        $reflectionProperty->setAccessible(true);
+        TestHelper::makeAccessible($reflectionProperty);
         $reflectionProperty->setValue($this->abstractLoginPlugin, $this->checkoutSession);
 
         $result = TestHelper::invokeMethod($this->abstractLoginPlugin, 'hasCart');
@@ -145,6 +150,7 @@ class AbstractLoginPluginTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function setBoltInitiateCheckout()
     {
         TestHelper::invokeMethod($this->abstractLoginPlugin, 'setBoltInitiateCheckout');
@@ -155,16 +161,17 @@ class AbstractLoginPluginTest extends BoltTestCase
      * @test
      *
      */
+    #[Test]
     public function notifyException()
     {
-        $bugsnag = $this->createPartialMock(
+        $bugsnag = $this->createPartialMockWithMethods(
             Bugsnag::class,
             ['notifyException']
         );
         $bugsnag->expects(self::once())->method('notifyException')->with(new \Exception('test'))->willReturnSelf();
         $reflection = TestHelper::getReflectedClass(get_parent_class($this->abstractLoginPlugin));
         $reflectionProperty = $reflection->getProperty('bugsnag');
-        $reflectionProperty->setAccessible(true);
+        TestHelper::makeAccessible($reflectionProperty);
         $reflectionProperty->setValue($this->abstractLoginPlugin, $bugsnag);
         TestHelper::invokeMethod($this->abstractLoginPlugin, 'notifyException', [new \Exception('test')]);
     }
@@ -172,6 +179,7 @@ class AbstractLoginPluginTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function shouldRedirectToCartPage_ifShouldDisableRedirectCustomerToCartPageAfterTheyLogInIsFalse_willReturnFalse()
     {
         $login = $this->objectManager->create(Login::class);
@@ -183,6 +191,7 @@ class AbstractLoginPluginTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function shouldRedirectToCartPage_willReturnTrue()
     {
         $login = $this->objectManager->create(Login::class);
@@ -211,7 +220,7 @@ class AbstractLoginPluginTest extends BoltTestCase
 
         $reflection = TestHelper::getReflectedClass(get_parent_class($this->abstractLoginPlugin));
         $reflectionProperty = $reflection->getProperty('checkoutSession');
-        $reflectionProperty->setAccessible(true);
+        TestHelper::makeAccessible($reflectionProperty);
         $reflectionProperty->setValue($this->abstractLoginPlugin, $this->checkoutSession);
         $this->assertTrue(TestHelper::invokeMethod($this->abstractLoginPlugin, 'shouldRedirectToCartPage', [$login]));
 

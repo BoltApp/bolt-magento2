@@ -11,7 +11,7 @@
  *
  * @category   Bolt
  * @package    Bolt_Boltpay
- * @copyright  Copyright (c) 2017-2023 Bolt Financial, Inc (https://www.bolt.com)
+ * @copyright  Copyright (c) 2017-2023 Bolt Financial, Inc (https://www.boltapp.com)
  * @license    http://opensource.org/licenses/osl-3.0.php  Open Software License (OSL 3.0)
  */
 
@@ -20,6 +20,7 @@ namespace Bolt\Boltpay\Test\Unit\Helper\Shared;
 use Bolt\Boltpay\Helper\Shared\ApiUtils;
 use Bolt\Boltpay\Test\Unit\BoltTestCase;
 use Magento\Framework\Exception\LocalizedException;
+use PHPUnit\Framework\Attributes\Test;
 
 /**
  * Class ApiUtilsTest
@@ -31,17 +32,19 @@ class ApiUtilsTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function getJSONFromResponseBody_success()
     {
         $body = '{"status":"ok"}';
         $parsedBody = ApiUtils::getJSONFromResponseBody($body);
-        $this->assertObjectHasAttribute('status', $parsedBody);
+        $this->assertTrue(property_exists($parsedBody, 'status'));
         $this->assertEquals('ok', $parsedBody->{'status'});
     }
 
     /**
      * @test
      */
+    #[Test]
     public function getJSONFromResponseBody_badJSON()
     {
         $body = '{"status": notok}';
@@ -54,11 +57,12 @@ class ApiUtilsTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function getJSONFromResponseBody_errorFromBolt()
     {
         $body = '{"error": {"something": "here"}}';
         $this->expectException(LocalizedException::class);
-        $this->expectExceptionMessageRegExp('/Bolt API Error.*/');
+        $this->expectExceptionMessageMatches('/Bolt API Error.*/');
         $result = ApiUtils::getJSONFromResponseBody($body);
         $this->assertEquals($result, null);
     }
@@ -66,11 +70,12 @@ class ApiUtilsTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function getJSONFromResponseBody_errorFromBoltWithMsg()
     {
         $body = '{"errors": [{"message": "here"}]}';
         $this->expectException(LocalizedException::class);
-        $this->expectExceptionMessageRegExp('/here.*/');
+        $this->expectExceptionMessageMatches('/here.*/');
         $result = ApiUtils::getJSONFromResponseBody($body);
         $this->assertEquals($result, null);
     }
@@ -78,6 +83,7 @@ class ApiUtilsTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function constructRequestHeaders_basic()
     {
         $headers = ApiUtils::constructRequestHeaders(
@@ -100,6 +106,7 @@ class ApiUtilsTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function constructRequestHeaders_skipsOverwritingWithAdditional()
     {
         $headers = ApiUtils::constructRequestHeaders(

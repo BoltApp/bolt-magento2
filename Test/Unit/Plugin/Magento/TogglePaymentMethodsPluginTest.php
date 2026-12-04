@@ -11,7 +11,7 @@
  *
  * @category   Bolt
  * @package    Bolt_Boltpay
- * @copyright  Copyright (c) 2017-2023 Bolt Financial, Inc (https://www.bolt.com)
+ * @copyright  Copyright (c) 2017-2023 Bolt Financial, Inc (https://www.boltapp.com)
  * @license    http://opensource.org/licenses/osl-3.0.php  Open Software License (OSL 3.0)
  */
 
@@ -26,6 +26,7 @@ use Magento\Framework\TestFramework\Unit\Helper\ObjectManager;
 use Magento\Quote\Model\Quote;
 use Bolt\Boltpay\Test\Unit\BoltTestCase;
 use Magento\Quote\Api\Data\PaymentMethodInterface;
+use PHPUnit\Framework\Attributes\Test;
 
 /**
  * Class TogglePaymentMethodsPluginTest
@@ -66,16 +67,14 @@ class TogglePaymentMethodsPluginTest extends BoltTestCase
         );
         $this->observer = $observer = $this->createMock(Observer::class);
         /** @var callable $callback */
-        $this->callback = $callback = $this->getMockBuilder(\stdClass::class)
-            ->setMethods(['__invoke'])->getMock();
+        $this->callback = $callback = $this->getMockBuilderWithMethods(\stdClass::class, ['__invoke'])->getMock();
         $this->proceed = function (Observer $obsrvr) use ($observer, $callback) {
             $this->assertEquals($obsrvr, $observer);
             return $callback($obsrvr);
         };
         $this->payment = $this->createMock(PaymentMethodInterface::class);
         $this->result = $this->createMock(DataObject::class);
-        $this->event = $this->getMockBuilder(Event::class)
-            ->setMethods(['getMethodInstance', 'getResult', 'getQuote'])->getMock();
+        $this->event = $this->getMockBuilderWithMethods(Event::class, ['getMethodInstance', 'getResult', 'getQuote'])->getMock();
         $this->event->method('getMethodInstance')->willReturn($this->payment);
         $this->event->method('getResult')->willReturn($this->result);
         $this->observer->method('getEvent')->willReturn($this->event);
@@ -85,6 +84,7 @@ class TogglePaymentMethodsPluginTest extends BoltTestCase
      * @test
      * @covers ::aroundExecute
      */
+    #[Test]
     public function aroundExecute_ifNonBoltPayment_return()
     {
         $this->callback->expects(self::once())->method('__invoke')->with($this->observer);
@@ -97,6 +97,7 @@ class TogglePaymentMethodsPluginTest extends BoltTestCase
      * @test
      * @covers ::aroundExecute
      */
+    #[Test]
     public function aroundExecute_ifBoltPaymentAndResultIsAvailable_return()
     {
         $this->callback->expects(self::once())->method('__invoke')->with($this->observer);
@@ -113,6 +114,7 @@ class TogglePaymentMethodsPluginTest extends BoltTestCase
      * @test
      * @covers ::aroundExecute
      */
+    #[Test]
     public function aroundExecute_ifBoltPaymentAndNotResultIsAvailableAndNoQuote_return()
     {
         $this->callback->expects(self::once())->method('__invoke')->with($this->observer);
@@ -130,6 +132,7 @@ class TogglePaymentMethodsPluginTest extends BoltTestCase
      * @test
      * @covers ::aroundExecute
      */
+    #[Test]
     public function aroundExecute_ifBoltPaymentAndNotResultIsAvailableAndQuoteZeroTotal_setIsAvailable()
     {
         $this->callback->expects(self::once())->method('__invoke')->with($this->observer);
@@ -138,8 +141,8 @@ class TogglePaymentMethodsPluginTest extends BoltTestCase
         $this->event->expects(self::once())->method('getResult');
         $this->result->expects(self::once())->method('getData')
             ->with('is_available')->willReturn(false);
-        $quote = $this->getMockBuilder(Quote::class)
-            ->disableOriginalConstructor()->setMethods(['getBaseGrandTotal'])->getMock();
+        $quote = $this->getMockBuilderWithMethods(Quote::class, ['getBaseGrandTotal'])
+            ->disableOriginalConstructor()->getMock();
         $quote->expects(self::once())->method('getBaseGrandTotal')->willReturn(0);
         $this->event->expects(self::once())->method('getQuote')->willReturn($quote);
         $this->result->expects(self::once())->method('setData')

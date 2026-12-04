@@ -11,7 +11,7 @@
  *
  * @category   Bolt
  * @package    Bolt_Boltpay
- * @copyright  Copyright (c) 2017-2023 Bolt Financial, Inc (https://www.bolt.com)
+ * @copyright  Copyright (c) 2017-2023 Bolt Financial, Inc (https://www.boltapp.com)
  * @license    http://opensource.org/licenses/osl-3.0.php  Open Software License (OSL 3.0)
  */
 
@@ -25,6 +25,7 @@ use Magento\Checkout\Model\Session as CheckoutSession;
 use Bolt\Boltpay\Model\Payment as BoltPayment;
 use Magento\Framework\TestFramework\Unit\Helper\ObjectManager;
 use Bolt\Boltpay\Helper\Bugsnag;
+use PHPUnit\Framework\Attributes\Test;
 
 /**
  * @coversDefaultClass \Bolt\Boltpay\Plugin\RestoreQuotePlugin
@@ -71,30 +72,29 @@ class RestoreQuotePluginTest extends BoltTestCase
 
     public function setUpInternal()
     {
-        $this->checkoutSession = $this->createPartialMock(
+        $this->checkoutSession = $this->createPartialMockWithMethods(
             CheckoutSession::class,
             ['getLastRealOrder']
         );
 
-        $this->order = $this->createPartialMock(
+        $this->order = $this->createPartialMockWithMethods(
             Order::class,
             ['getPayment','getQuoteId']
         );
 
-        $this->payment = $this->createPartialMock(
+        $this->payment = $this->createPartialMockWithMethods(
             Order::class,
             ['getMethod']
         );
 
         /** @var callable $callback */
-        $this->callback = $callback = $this->getMockBuilder(\stdClass::class)
-            ->setMethods(['__invoke'])->getMock();
+        $this->callback = $callback = $this->getMockBuilderWithMethods(\stdClass::class, ['__invoke'])->getMock();
         $this->proceed = function () use ($callback) {
             return $callback();
         };
 
         $this->subject = $this->createMock(CheckoutSession::class);
-        $this->bugsnag = $this->createPartialMock(Bugsnag::class, ['notifyError']);
+        $this->bugsnag = $this->createPartialMockWithMethods(Bugsnag::class, ['notifyError']);
 
         $objectManager = new ObjectManager($this);
         $this->plugin = $objectManager->getObject(
@@ -110,6 +110,7 @@ class RestoreQuotePluginTest extends BoltTestCase
      * @test
      * @covers ::aroundRestoreQuote
      */
+    #[Test]
     public function aroundRestoreQuote_ifOrderWithPaymentMethodIsBoltPay()
     {
         $this->checkoutSession->method('getLastRealOrder')->willReturn($this->order);
@@ -130,6 +131,7 @@ class RestoreQuotePluginTest extends BoltTestCase
      * @test
      * @covers ::aroundRestoreQuote
      */
+    #[Test]
     public function aroundRestoreQuote_ifOrderWithoutPayment()
     {
         $this->checkoutSession->method('getLastRealOrder')->willReturn($this->order);
@@ -142,6 +144,7 @@ class RestoreQuotePluginTest extends BoltTestCase
      * @test
      * @covers ::aroundRestoreQuote
      */
+    #[Test]
     public function aroundRestoreQuote_ifOrderWithPaymentMethodIsNotBoltPay()
     {
         $this->checkoutSession->method('getLastRealOrder')->willReturn($this->order);

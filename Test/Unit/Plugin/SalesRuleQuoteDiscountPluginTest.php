@@ -11,7 +11,7 @@
  *
  * @category   Bolt
  * @package    Bolt_Boltpay
- * @copyright  Copyright (c) 2017-2023 Bolt Financial, Inc (https://www.bolt.com)
+ * @copyright  Copyright (c) 2017-2023 Bolt Financial, Inc (https://www.boltapp.com)
  * @license    http://opensource.org/licenses/osl-3.0.php  Open Software License (OSL 3.0)
  */
 
@@ -28,6 +28,8 @@ use Magento\Store\Model\Store;
 use Magento\Quote\Model\Quote;
 use Magento\Quote\Model\ShippingAssignment;
 use Magento\Framework\TestFramework\Unit\Helper\ObjectManager;
+use PHPUnit\Framework\Attributes\Test;
+use Magento\Quote\Model\Quote\Item;
 
 /**
  * Class SalesRuleQuoteDiscountPluginTest
@@ -60,18 +62,23 @@ class SalesRuleQuoteDiscountPluginTest extends BoltTestCase
      */
     protected $objectManager;
 
+    /**
+     * @var \Bolt\Boltpay\Helper\Session|\PHPUnit\Framework\MockObject\MockObject
+     */
+    protected $sessionHelper;
+
     public function setUpInternal()
     {
         $this->subject = $this->createMock(Discount::class);
-        $this->cartHelper = $this->createPartialMock(
+        $this->cartHelper = $this->createPartialMockWithMethods(
             CartHelper::class,
             ['isCollectDiscountsByPlugin']
         );
-        $this->sessionHelper = $this->createPartialMock(
+        $this->sessionHelper = $this->createPartialMockWithMethods(
             SessionHelper::class,
             ['getCheckoutSession']
         );
-        $this->checkoutSession = $this->createPartialMock(
+        $this->checkoutSession = $this->createPartialMockWithMethods(
             CheckoutSession::class,
             ['setBoltCollectSaleRuleDiscounts']
         );
@@ -88,6 +95,7 @@ class SalesRuleQuoteDiscountPluginTest extends BoltTestCase
      * @test
      * @covers ::beforeCollect
      */
+    #[Test]
     public function beforeCollect_resetSaleRuleDiscountsToCheckoutSession()
     {
         $quote = $this->getMockBuilder(Quote::class)
@@ -97,7 +105,7 @@ class SalesRuleQuoteDiscountPluginTest extends BoltTestCase
                         ->method('isCollectDiscountsByPlugin')
                         ->with($quote)
                         ->willReturn(true);
-        $shippingAssignment = $this->createPartialMock(
+        $shippingAssignment = $this->createPartialMockWithMethods(
             ShippingAssignment::class,
             ['getItems']
         );
@@ -120,6 +128,7 @@ class SalesRuleQuoteDiscountPluginTest extends BoltTestCase
      * @test
      * @covers ::beforeCollect
      */
+    #[Test]
     public function beforeCollect_noItemInShippingAssignment_doNothing()
     {
         $quote = $this->getMockBuilder(Quote::class)
@@ -129,7 +138,7 @@ class SalesRuleQuoteDiscountPluginTest extends BoltTestCase
                         ->method('isCollectDiscountsByPlugin')
                         ->with($quote)
                         ->willReturn(true);
-        $shippingAssignment = $this->createPartialMock(
+        $shippingAssignment = $this->createPartialMockWithMethods(
             ShippingAssignment::class,
             ['getItems']
         );

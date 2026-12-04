@@ -11,7 +11,7 @@
  *
  * @category   Bolt
  * @package    Bolt_Boltpay
- * @copyright  Copyright (c) 2017-2023 Bolt Financial, Inc (https://www.bolt.com)
+ * @copyright  Copyright (c) 2017-2023 Bolt Financial, Inc (https://www.boltapp.com)
  * @license    http://opensource.org/licenses/osl-3.0.php  Open Software License (OSL 3.0)
  */
 
@@ -24,6 +24,7 @@ use Bolt\Boltpay\Helper\Config as ConfigHelper;
 use Bolt\Boltpay\Helper\FeatureSwitch\Manager as FeatureSwitchManager;
 use Bolt\Boltpay\Helper\Bugsnag;
 use Bolt\Boltpay\Plugin\CheckSettingsUpdate;
+use PHPUnit\Framework\Attributes\Test;
 
 /**
  * @coversDefaultClass \Bolt\Boltpay\Plugin\CheckSettingsUpdate
@@ -77,17 +78,12 @@ class CheckSettingsUpdateTest extends BoltTestCase
         $this->bugsnag = $this->createMock(Bugsnag::class);
         $this->magentoConfig = $this->createMock(magentoConfig::class);
 
-        $this->initCurrentMock([]);
+        $this->initCurrentMock();
     }
 
-    /**
-     * @param array $methods
-     * @param bool $enableOriginalConstructor
-     * @param bool $enableProxyingToOriginalMethods
-     */
-    private function initCurrentMock($methods = [])
+    private function initCurrentMock()
     {
-        $builder = $this->getMockBuilder(CheckSettingsUpdate::class)
+        $builder = $this->getMockBuilderWithMethods(CheckSettingsUpdate::class, null)
             ->enableOriginalConstructor()
             ->setConstructorArgs(
                 [
@@ -96,9 +92,7 @@ class CheckSettingsUpdateTest extends BoltTestCase
                     $this->fsManager,
                     $this->bugsnag,
                 ]
-            )
-            ->setMethods($methods)
-            ->enableProxyingToOriginalMethods();
+            );
 
         $this->currentMock = $builder->getMock();
     }
@@ -114,6 +108,7 @@ class CheckSettingsUpdateTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function callBeforeSaveAndAfterSave_whenKeyNotChanged_doNothing()
     {
         $this->configHelper->expects($this->exactly(2))
@@ -126,6 +121,7 @@ class CheckSettingsUpdateTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function callBeforeSaveAndAfterSave_whenKeyChanged_updateSwitches()
     {
         $this->configHelper->expects($this->exactly(2))
@@ -142,6 +138,7 @@ class CheckSettingsUpdateTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function callBeforeSaveAndAfterSave_whenKeyChangedToEmpty_doNothing()
     {
         $this->configHelper->expects($this->exactly(2))
@@ -158,6 +155,7 @@ class CheckSettingsUpdateTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function callBeforeSaveAndAfterSave_whenKeyChangedAnfUpdateSwitchesThrowException_callBugsnag()
     {
         $this->configHelper->expects($this->exactly(2))

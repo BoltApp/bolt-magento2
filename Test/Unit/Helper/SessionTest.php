@@ -11,7 +11,7 @@
  *
  * @category   Bolt
  * @package    Bolt_Boltpay
- * @copyright  Copyright (c) 2017-2024 Bolt Financial, Inc (https://www.bolt.com)
+ * @copyright  Copyright (c) 2017-2024 Bolt Financial, Inc (https://www.boltapp.com)
  * @license    http://opensource.org/licenses/osl-3.0.php  Open Software License (OSL 3.0)
  */
 
@@ -29,6 +29,8 @@ use Bolt\Boltpay\Test\Unit\TestHelper;
 use Magento\TestFramework\Helper\Bootstrap;
 use Magento\Framework\App\Cache;
 use Bolt\Boltpay\Model\EventsForThirdPartyModules;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Test;
 
 /**
  * Class SessionTest
@@ -74,6 +76,8 @@ class SessionTest extends BoltTestCase
      * @test
      * @dataProvider getCheckoutSession_withAreaIsNotAdminProvider
      */
+    #[Test]
+    #[DataProvider('getCheckoutSession_withAreaIsNotAdminProvider')]
     public function getCheckoutSession_withAreaIsNotAdmin($data)
     {
         $appState = $this->objectManager->create(State::class);
@@ -83,7 +87,7 @@ class SessionTest extends BoltTestCase
         self::assertEquals($this->checkoutSession, $result);
     }
 
-    public function getCheckoutSession_withAreaIsNotAdminProvider()
+    public static function getCheckoutSession_withAreaIsNotAdminProvider()
     {
         return [
             ['data' => ['area' => Area::AREA_GLOBAL]],
@@ -98,6 +102,7 @@ class SessionTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function saveSession()
     {
         $this->session->saveSession(self::QUOTE_ID, $this->checkoutSession);
@@ -116,6 +121,7 @@ class SessionTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function setSession_withSessionEmulationIsDisabled()
     {
         $result = TestHelper::invokeMethod($this->session, 'setSession', [$this->checkoutSession, self::SESSION_ID, self::STORE_ID]);
@@ -126,6 +132,7 @@ class SessionTest extends BoltTestCase
      * @covers ::setSession
      * @test
      */
+    #[Test]
     public function setSession_withSessionEmulationIsEnabled()
     {
         $store = $this->objectManager->get(\Magento\Store\Model\StoreManagerInterface::class);
@@ -147,6 +154,7 @@ class SessionTest extends BoltTestCase
      * @test
      * @covers ::replaceQuote
      */
+    #[Test]
     public function replaceQuote()
     {
         $quote = TestUtils::createQuote();
@@ -159,6 +167,7 @@ class SessionTest extends BoltTestCase
      * @test
      * @covers ::loadSession
      */
+    #[Test]
     public function loadSession_withAreaCodeIsNotWebApiRest()
     {
         $quote = TestUtils::createQuote();
@@ -174,12 +183,13 @@ class SessionTest extends BoltTestCase
      * @test
      * @covers ::loadSession
      */
+    #[Test]
     public function loadSession_withCacheIdentifierIsLoaded()
     {
         $quote = TestUtils::createQuote();
         $appState = $this->objectManager->create(State::class);
         $appState->setAreaCode(Area::AREA_WEBAPI_REST);
-        $cache = $this->createPartialMock(
+        $cache = $this->createPartialMockWithMethods(
             Cache::class,
             ['save', 'load']
         );
@@ -197,6 +207,7 @@ class SessionTest extends BoltTestCase
      * @test
      * @covers ::loadSession
      */
+    #[Test]
     public function loadSession_withCacheIdentifierIsNotLoaded()
     {
         $quote = TestUtils::createQuote();
@@ -204,7 +215,7 @@ class SessionTest extends BoltTestCase
         $appState = $this->objectManager->create(State::class);
         $appState->setAreaCode(Area::AREA_WEBAPI_REST);
 
-        $cache = $this->createPartialMock(
+        $cache = $this->createPartialMockWithMethods(
             Cache::class,
             ['save', 'load']
         );
@@ -223,6 +234,7 @@ class SessionTest extends BoltTestCase
      *
      * @covers ::loadSession
      */
+    #[Test]
     public function loadSession_withEncryptedSessionDataInMetadata_dispatchesRestoreSessionDataThirdPartyEvent()
     {
         $quote = TestUtils::createQuote();
@@ -234,9 +246,9 @@ class SessionTest extends BoltTestCase
         $eventsForThirdPartyModules = $this->createMock(
             EventsForThirdPartyModules::class
         );
-        $eventsForThirdPartyModules->method('runFilter')->will($this->returnArgument(1));
+        $eventsForThirdPartyModules->method('runFilter')->willReturnArgument(1);
 
-        $configHelper = $this->createPartialMock(
+        $configHelper = $this->createPartialMockWithMethods(
             ConfigHelper::class,
             ['isSessionEmulationEnabled', 'encrypt', 'decrypt']
         );
@@ -244,9 +256,9 @@ class SessionTest extends BoltTestCase
             ->willReturn(json_encode($sessionData));
         $eventsForThirdPartyModules->expects(static::exactly(2))
             ->method('dispatchEvent')
-            ->withConsecutive(
+            ->with(...self::consecutiveArgs(
                 ['restoreSessionData', $sessionData, $quote]
-            );
+            ));
 
         TestHelper::setInaccessibleProperty($this->session, 'eventsForThirdPartyModules', $eventsForThirdPartyModules);
         TestHelper::setInaccessibleProperty($this->session, 'appState', $appState);
@@ -264,6 +276,7 @@ class SessionTest extends BoltTestCase
      * @test
      * @covers ::setFormKey
      */
+    #[Test]
     public function setFormKey()
     {
         $expected = 'Formkey';
@@ -278,6 +291,7 @@ class SessionTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function cacheFormKey()
     {
         $quote = TestUtils::createQuote();
@@ -291,6 +305,7 @@ class SessionTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function getCheckoutSession_withAreaIsAdmin()
     {
         $appState = $this->objectManager->create(State::class);

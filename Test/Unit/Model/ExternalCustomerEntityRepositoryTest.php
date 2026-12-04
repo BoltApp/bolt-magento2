@@ -11,7 +11,7 @@
  *
  * @category   Bolt
  * @package    Bolt_Boltpay
- * @copyright  Copyright (c) 2024 Bolt Financial, Inc (https://www.bolt.com)
+ * @copyright  Copyright (c) 2024 Bolt Financial, Inc (https://www.boltapp.com)
  * @license    http://opensource.org/licenses/osl-3.0.php  Open Software License (OSL 3.0)
  */
 
@@ -27,6 +27,7 @@ use Bolt\Boltpay\Test\Unit\BoltTestCase;
 use Bolt\Boltpay\Test\Unit\TestHelper;
 use Magento\Framework\Exception\NoSuchEntityException;
 use PHPUnit_Framework_MockObject_MockObject as MockObject;
+use PHPUnit\Framework\Attributes\Test;
 
 class ExternalCustomerEntityRepositoryTest extends BoltTestCase
 {
@@ -58,8 +59,7 @@ class ExternalCustomerEntityRepositoryTest extends BoltTestCase
         $this->externalCustomerEntityFactoryMock = $this->createMock(ExternalCustomerEntityFactory::class);
         $this->externalCustomerEntityCollectionFactoryMock = $this->createMock(ExternalCustomerEntityCollectionFactory::class);
         $this->externalCustomerEntityResourceMock = $this->createMock(ExternalCustomerEntityResource::class);
-        $this->currentMock = $this->getMockBuilder(ExternalCustomerEntityRepository::class)
-            ->setMethods()
+        $this->currentMock = $this->getMockBuilderWithMethods(ExternalCustomerEntityRepository::class, null)
             ->setConstructorArgs([
                 $this->externalCustomerEntityFactoryMock,
                 $this->externalCustomerEntityCollectionFactoryMock,
@@ -71,6 +71,7 @@ class ExternalCustomerEntityRepositoryTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function getByExternalID_throwsNoSuchEntityException_ifNotFound()
     {
         $externalCustomerEntityCollectionMock = $this->createMock(ExternalCustomerEntityCollection::class);
@@ -83,6 +84,7 @@ class ExternalCustomerEntityRepositoryTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function getByExternalID_returnsCorrectResult_ifFound()
     {
         $externalCustomerEntityCollectionMock = $this->createMock(ExternalCustomerEntityCollection::class);
@@ -100,6 +102,7 @@ class ExternalCustomerEntityRepositoryTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function upsert_createsNewEntry_ifNotFound()
     {
         $externalCustomerEntityCollectionMock = $this->createMock(ExternalCustomerEntityCollection::class);
@@ -123,6 +126,7 @@ class ExternalCustomerEntityRepositoryTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function upsert_updatesEntry_ifFound()
     {
         $externalCustomerEntityCollectionMock = $this->createMock(ExternalCustomerEntityCollection::class);

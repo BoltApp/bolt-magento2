@@ -11,7 +11,7 @@
  *
  * @category   Bolt
  * @package    Bolt_Boltpay
- * @copyright  Copyright (c) 2017-2023 Bolt Financial, Inc (https://www.bolt.com)
+ * @copyright  Copyright (c) 2017-2023 Bolt Financial, Inc (https://www.boltapp.com)
  * @license    http://opensource.org/licenses/osl-3.0.php  Open Software License (OSL 3.0)
  */
 
@@ -22,6 +22,8 @@ use Bolt\Boltpay\Plugin\OrderSenderPlugin;
 use Magento\Sales\Model\Order;
 use Magento\Sales\Model\Order\Email\Sender\OrderSender;
 use Magento\TestFramework\Helper\Bootstrap;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Test;
 
 /**
  * @coversDefaultClass \Bolt\Boltpay\Plugin\OrderSenderPlugin
@@ -48,8 +50,7 @@ class OrderSenderPluginTest extends BoltTestCase
     public function setUpInternal()
     {
         /** @var callable $callback */
-        $this->callback = $callback = $this->getMockBuilder(\stdClass::class)
-            ->setMethods(['__invoke'])->getMock();
+        $this->callback = $callback = $this->getMockBuilderWithMethods(\stdClass::class, ['__invoke'])->getMock();
         $this->proceed = function ($order, $forceSyncMode) use ($callback) {
             return $callback($order, $forceSyncMode);
         };
@@ -62,6 +63,7 @@ class OrderSenderPluginTest extends BoltTestCase
      * @test
      * @covers ::aroundSend
      */
+    #[Test]
     public function aroundSend_withPaymentMethodIsNotBoltPay()
     {
         $order = $this->objectManager->create(Order::class);
@@ -78,6 +80,8 @@ class OrderSenderPluginTest extends BoltTestCase
      * @dataProvider dataProvider_aroundSend_withPaymentMethodIsBoltPay
      * @param $orderState
      */
+    #[Test]
+    #[DataProvider('dataProvider_aroundSend_withPaymentMethodIsBoltPay')]
     public function aroundSend_withPaymentMethodIsBoltPay($orderState)
     {
         $order = $this->objectManager->create(Order::class);
@@ -89,7 +93,7 @@ class OrderSenderPluginTest extends BoltTestCase
         $this->assertFalse($result);
     }
 
-    public function dataProvider_aroundSend_withPaymentMethodIsBoltPay()
+    public static function dataProvider_aroundSend_withPaymentMethodIsBoltPay()
     {
         return [
             [Order::STATE_PENDING_PAYMENT],

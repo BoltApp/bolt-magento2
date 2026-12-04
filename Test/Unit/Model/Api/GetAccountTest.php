@@ -11,7 +11,7 @@
  *
  * @category   Bolt
  * @package    Bolt_Boltpay
- * @copyright  Copyright (c) 2017-2024 Bolt Financial, Inc (https://www.bolt.com)
+ * @copyright  Copyright (c) 2017-2024 Bolt Financial, Inc (https://www.boltapp.com)
  * @license    http://opensource.org/licenses/osl-3.0.php  Open Software License (OSL 3.0)
  */
 
@@ -34,6 +34,7 @@ use Magento\Framework\Exception\NoSuchEntityException;
 use Magento\Customer\Api\CustomerRepositoryInterface as CustomerRepository;
 use Exception;
 use Bolt\Boltpay\Test\Unit\TestHelper;
+use PHPUnit\Framework\Attributes\Test;
 
 /**
  * @coversDefaultClass \Bolt\Boltpay\Model\Api\GetAccount
@@ -180,6 +181,7 @@ class GetAccountTest extends BoltTestCase
      * @test
      * @covers ::execute
      */
+    #[Test]
     public function execute_throwsException_ifVerifySignatureFails()
     {
         $this->expectException(WebApiException::class);
@@ -191,6 +193,7 @@ class GetAccountTest extends BoltTestCase
      * @test
      * @covers ::execute
      */
+    #[Test]
     public function execute_throwsException_ifEmailIsEmpty()
     {
         $this->createRequest([]);
@@ -200,13 +203,13 @@ class GetAccountTest extends BoltTestCase
             Hook::class,
             'apiHelper'
         );
-        $apiHelperProperty->setAccessible(true);
+        TestHelper::makeAccessible($apiHelperProperty);
         $apiHelperProperty->setValue($hookHelper, $stubApiHelper);
         $hookHelperProperty = new \ReflectionProperty(
             GetAccount::class,
             'hookHelper'
         );
-        $hookHelperProperty->setAccessible(true);
+        TestHelper::makeAccessible($hookHelperProperty);
         $hookHelperProperty->setValue($this->getAccount, $hookHelper);
         $this->expectException(WebApiException::class);
         $this->expectExceptionMessage('Missing email in the request body.');
@@ -217,6 +220,7 @@ class GetAccountTest extends BoltTestCase
      * @test
      * @covers ::execute
      */
+    #[Test]
     public function execute_throwsException_ifEmailNotFound()
     {
         $this->createRequest([]);
@@ -226,13 +230,13 @@ class GetAccountTest extends BoltTestCase
             Hook::class,
             'apiHelper'
         );
-        $apiHelperProperty->setAccessible(true);
+        TestHelper::makeAccessible($apiHelperProperty);
         $apiHelperProperty->setValue($hookHelper, $stubApiHelper);
         $hookHelperProperty = new \ReflectionProperty(
             GetAccount::class,
             'hookHelper'
         );
-        $hookHelperProperty->setAccessible(true);
+        TestHelper::makeAccessible($hookHelperProperty);
         $hookHelperProperty->setValue($this->getAccount, $hookHelper);
         $this->expectException(NoSuchEntityException::class);
         $this->expectExceptionMessage('Customer not found with given email.');
@@ -243,6 +247,7 @@ class GetAccountTest extends BoltTestCase
      * @test
      * @covers ::execute
      */
+    #[Test]
     public function execute_throwsException_ifExceptionIsThrown()
     {
         $exception = new Exception();
@@ -253,13 +258,13 @@ class GetAccountTest extends BoltTestCase
             Hook::class,
             'apiHelper'
         );
-        $apiHelperProperty->setAccessible(true);
+        TestHelper::makeAccessible($apiHelperProperty);
         $apiHelperProperty->setValue($hookHelper, $stubApiHelper);
         $hookHelperProperty = new \ReflectionProperty(
             GetAccount::class,
             'hookHelper'
         );
-        $hookHelperProperty->setAccessible(true);
+        TestHelper::makeAccessible($hookHelperProperty);
         $hookHelperProperty->setValue($this->getAccount, $hookHelper);
 
         $customerRepository = $this->createMock(CustomerRepository::class);
@@ -268,7 +273,7 @@ class GetAccountTest extends BoltTestCase
             GetAccount::class,
             'customerRepository'
         );
-        $customerRepositoryProperty->setAccessible(true);
+        TestHelper::makeAccessible($customerRepositoryProperty);
         $customerRepositoryProperty->setValue($this->getAccount, $customerRepository);
 
         $this->expectException(WebApiException::class);
@@ -280,6 +285,7 @@ class GetAccountTest extends BoltTestCase
      * @test
      * @covers ::execute
      */
+    #[Test]
     public function execute_returnsCustomerId_ifEverythingSucceeds()
     {
         $customer = TestUtils::createCustomer($this->websiteId, $this->storeId, [
@@ -305,13 +311,13 @@ class GetAccountTest extends BoltTestCase
             Hook::class,
             'apiHelper'
         );
-        $apiHelperProperty->setAccessible(true);
+        TestHelper::makeAccessible($apiHelperProperty);
         $apiHelperProperty->setValue($hookHelper, $stubApiHelper);
         $hookHelperProperty = new \ReflectionProperty(
             GetAccount::class,
             'hookHelper'
         );
-        $hookHelperProperty->setAccessible(true);
+        TestHelper::makeAccessible($hookHelperProperty);
         $hookHelperProperty->setValue($this->getAccount, $hookHelper);
         $this->getAccount->execute('john@bolt.com');
         $response = json_decode(TestHelper::getProperty($this->getAccount, 'response')->getBody(), true);

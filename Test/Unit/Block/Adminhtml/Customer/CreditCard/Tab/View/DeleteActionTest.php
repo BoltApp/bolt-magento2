@@ -11,7 +11,7 @@
  *
  * @category   Bolt
  * @package    Bolt_Boltpay
- * @copyright  Copyright (c) 2017-2024 Bolt Financial, Inc (https://www.bolt.com)
+ * @copyright  Copyright (c) 2017-2024 Bolt Financial, Inc (https://www.boltapp.com)
  * @license    http://opensource.org/licenses/osl-3.0.php  Open Software License (OSL 3.0)
  */
 
@@ -19,6 +19,7 @@ namespace Bolt\Boltpay\Test\Unit\Block\Adminhtml\Customer\CreditCard\Tab\View;
 
 use Bolt\Boltpay\Block\Adminhtml\Customer\CreditCard\Tab\View\DeleteAction;
 use Bolt\Boltpay\Test\Unit\BoltTestCase;
+use PHPUnit\Framework\Attributes\Test;
 
 class DeleteActionTest extends BoltTestCase
 {
@@ -30,15 +31,15 @@ class DeleteActionTest extends BoltTestCase
 
     protected function setUpInternal()
     {
-        $this->block = $this->getMockBuilder(DeleteAction::class)
+        $this->block = $this->getMockBuilderWithMethods(DeleteAction::class, ['getId','getUrl','_toLinkHtml'])
             ->disableOriginalConstructor()
-            ->setMethods(['getId','getUrl','_toLinkHtml'])
             ->getMock();
     }
 
     /**
      * @test
      */
+    #[Test]
     public function render()
     {
         $row = new \Magento\Framework\DataObject();

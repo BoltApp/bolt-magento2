@@ -11,7 +11,7 @@
  *
  * @category   Bolt
  * @package    Bolt_Boltpay
- * @copyright  Copyright (c) 2017-2023 Bolt Financial, Inc (https://www.bolt.com)
+ * @copyright  Copyright (c) 2017-2023 Bolt Financial, Inc (https://www.boltapp.com)
  * @license    http://opensource.org/licenses/osl-3.0.php  Open Software License (OSL 3.0)
  */
 
@@ -139,7 +139,7 @@ class DiscountCodeValidation extends UpdateCartCommon implements DiscountCodeVal
 
         // Get the coupon code
         $discount_code = $requestArray['discount_code'] ?? $requestArray['cart']['discount_code'] ?? null;
-        $couponCode = trim($discount_code);
+        $couponCode = trim((string)$discount_code);
 
         // Check if empty coupon was sent
         if ($couponCode === '') {

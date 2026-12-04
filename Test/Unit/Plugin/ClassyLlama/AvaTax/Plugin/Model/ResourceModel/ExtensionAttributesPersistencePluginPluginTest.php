@@ -11,7 +11,7 @@
  *
  * @category   Bolt
  * @package    Bolt_Boltpay
- * @copyright  Copyright (c) 2017-2023 Bolt Financial, Inc (https://www.bolt.com)
+ * @copyright  Copyright (c) 2017-2023 Bolt Financial, Inc (https://www.boltapp.com)
  * @license    http://opensource.org/licenses/osl-3.0.php  Open Software License (OSL 3.0)
  */
 
@@ -23,6 +23,7 @@ use ClassyLlama\AvaTax\Plugin\Model\ResourceModel\ExtensionAttributesPersistence
 use Magento\Quote\Model\Quote;
 use Magento\Sales\Model\Order;
 use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\Attributes\Test;
 
 /**
  * @coversDefaultClass \Bolt\Boltpay\Plugin\ClassyLlama\AvaTax\Plugin\Model\ResourceModel\ExtensionAttributesPersistencePluginPlugin
@@ -43,18 +44,13 @@ class ExtensionAttributesPersistencePluginPluginTest extends BoltTestCase
 
     protected function setUpInternal()
     {
-        $this->currentMock = $this->getMockBuilder(ExtensionAttributesPersistencePluginPlugin::class)
-            ->setMethods(null)
+        $this->currentMock = $this->getMockBuilderWithMethods(ExtensionAttributesPersistencePluginPlugin::class, null)
             ->getMock();
-        $this->subjectMock = $this->getMockBuilder(ExtensionAttributesPersistencePlugin::class)
+        $this->subjectMock = $this->getMockBuilderWithMethods(ExtensionAttributesPersistencePlugin::class, ['aroundSave'])
             ->disableOriginalConstructor()
-            ->disableAutoload()
-            ->setMethods(['aroundSave'])
             ->getMock();
-        $this->connectionMock = $this->getMockBuilder(\Magento\Framework\DB\Adapter\Pdo\Mysql::class)
+        $this->connectionMock = $this->getMockBuilderWithMethods(\Magento\Framework\DB\Adapter\Pdo\Mysql::class, ['select', 'from', 'where', 'getTable', 'fetchAll'])
             ->disableOriginalConstructor()
-            ->disableAutoload()
-            ->setMethods(['select', 'from', 'where', 'getTable', 'fetchAll'])
             ->getMock();
     }
 
@@ -63,8 +59,7 @@ class ExtensionAttributesPersistencePluginPluginTest extends BoltTestCase
      */
     private function createProceedMock()
     {
-        return $this->getMockBuilder(\stdClass::class)
-            ->setMethods(['proceed'])
+        return $this->getMockBuilderWithMethods(\stdClass::class, ['proceed'])
             ->getMock();
     }
 
@@ -72,6 +67,7 @@ class ExtensionAttributesPersistencePluginPluginTest extends BoltTestCase
      * @test
      * that the plugin will not prevent the plugged method if the object saved (nextObject) is not an order
      */
+    #[Test]
     public function aroundAroundSave_nextObjectNotOrder_callsAndReturnsProceed()
     {
         $proceed = $this->createProceedMock();
@@ -100,6 +96,7 @@ class ExtensionAttributesPersistencePluginPluginTest extends BoltTestCase
      * that the plugin will not prevent the plugged method if the object saved (nextObject) is an order
      * but there are no previous responses for it
      */
+    #[Test]
     public function aroundAroundSave_nextIsOrderButNoOldResponses_callsAndReturnsProceed()
     {
         $proceed = $this->createProceedMock();
@@ -134,6 +131,7 @@ class ExtensionAttributesPersistencePluginPluginTest extends BoltTestCase
      * and there are already one or more avatax responses associated with it
      * it will instead execute the next callback in line
      */
+    #[Test]
     public function aroundAroundSave_nextIsOrderWithOldResponses_callsNextCallbackInLine()
     {
         $proceed = $this->createProceedMock();

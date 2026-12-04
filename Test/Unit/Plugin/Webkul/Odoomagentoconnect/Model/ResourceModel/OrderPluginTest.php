@@ -11,7 +11,7 @@
  *
  * @category   Bolt
  * @package    Bolt_Boltpay
- * @copyright  Copyright (c) 2017-2023 Bolt Financial, Inc (https://www.bolt.com)
+ * @copyright  Copyright (c) 2017-2023 Bolt Financial, Inc (https://www.boltapp.com)
  * @license    http://opensource.org/licenses/osl-3.0.php  Open Software License (OSL 3.0)
  */
 
@@ -22,6 +22,7 @@ use Bolt\Boltpay\Plugin\Webkul\Odoomagentoconnect\Model\ResourceModel\OrderPlugi
 use Magento\Sales\Model\Order;
 use Magento\TestFramework\ObjectManager;
 use Magento\TestFramework\Helper\Bootstrap;
+use PHPUnit\Framework\Attributes\Test;
 
 /**
  * Class OrderPluginTest
@@ -69,10 +70,9 @@ class OrderPluginTest extends \Bolt\Boltpay\Test\Unit\BoltTestCase
         $this->orderPlugin = $this->objectManager->create(OrderPlugin::class);
         $this->orderModel = $this->objectManager->create(Order::class);
         $this->payment = $this->objectManager->create(\Magento\Sales\Model\Order\Payment::class);
-        $this->proceedMock = $this->getMockBuilder(\stdClass::class)->setMethods(['proceed'])->getMock();
+        $this->proceedMock = $this->getMockBuilderWithMethods(\stdClass::class, ['proceed'])->getMock();
 
         $this->subjectMock = $this->getMockBuilder('\Webkul\Odoomagentoconnect\Model\ResourceModel\Order')
-            ->disableAutoload()
             ->disableOriginalConstructor()
             ->getMock();
     }
@@ -83,6 +83,7 @@ class OrderPluginTest extends \Bolt\Boltpay\Test\Unit\BoltTestCase
      *
      * @covers ::aroundExportOrder
      */
+    #[Test]
     public function aroundExportOrder_withBoltOrderAndPendingPaymentState_doesNotProceed()
     {
         $this->payment->setMethod('checkmo');
@@ -104,6 +105,7 @@ class OrderPluginTest extends \Bolt\Boltpay\Test\Unit\BoltTestCase
      *
      * @covers ::aroundExportOrder
      */
+    #[Test]
     public function aroundExportOrder_withNonBoltOrder_proceedsToOriginal()
     {
         $odooId = random_int(1,10000);
@@ -126,6 +128,7 @@ class OrderPluginTest extends \Bolt\Boltpay\Test\Unit\BoltTestCase
      *
      * @covers ::aroundExportOrder
      */
+    #[Test]
     public function aroundExportOrder_withNonPendingBoltOrder_proceedsToOriginal()
     {
         $odooId = random_int(1,10000);
@@ -133,7 +136,7 @@ class OrderPluginTest extends \Bolt\Boltpay\Test\Unit\BoltTestCase
         $this->orderModel->setPayment($this->payment);
         $this->orderModel->setState(\Bolt\Boltpay\Helper\Order::BOLT_ORDER_STATE_NEW);
 
-        $proceedMock = $this->getMockBuilder(\stdClass::class)->setMethods(['proceed'])->getMock();
+        $proceedMock = $this->getMockBuilderWithMethods(\stdClass::class, ['proceed'])->getMock();
         $proceedMock->expects(static::once())->method('proceed')
             ->withAnyParameters()
             ->willReturn($odooId);

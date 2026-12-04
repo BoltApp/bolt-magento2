@@ -11,7 +11,7 @@
  *
  * @category   Bolt
  * @package    Bolt_Boltpay
- * @copyright  Copyright (c) 2017-2023 Bolt Financial, Inc (https://www.bolt.com)
+ * @copyright  Copyright (c) 2017-2023 Bolt Financial, Inc (https://www.boltapp.com)
  * @license    http://opensource.org/licenses/osl-3.0.php  Open Software License (OSL 3.0)
  */
 
@@ -22,6 +22,8 @@ use Magento\Framework\TestFramework\Unit\Helper\ObjectManager;
 use Bolt\Boltpay\Plugin\Mirasvit\Rewards\Model\PurchasePlugin;
 use Magento\Framework\UrlInterface;
 use Bolt\Boltpay\Helper\Bugsnag;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Test;
 
 /**
  * @coversDefaultClass \Bolt\Boltpay\Plugin\Mirasvit\Rewards\Model\PurchasePlugin
@@ -68,8 +70,7 @@ class PurchasePluginTest extends BoltTestCase
             ->getMock();
 
         /** @var callable $callback */
-        $this->callback = $callback = $this->getMockBuilder(\stdClass::class)
-            ->setMethods(['__invoke'])->getMock();
+        $this->callback = $callback = $this->getMockBuilderWithMethods(\stdClass::class, ['__invoke'])->getMock();
         $this->proceed = function ($order) use ($callback) {
             return $callback($order);
         };
@@ -92,6 +93,8 @@ class PurchasePluginTest extends BoltTestCase
      * @param $expectedCall
      * @throws \Exception
      */
+    #[Test]
+    #[DataProvider('dataProvider_aroundRefreshPointsNumber')]
     public function aroundRefreshPointsNumber($url, $expectedCall)
     {
         $this->urlInterface->method('getCurrentUrl')->willReturn($url);
@@ -99,7 +102,7 @@ class PurchasePluginTest extends BoltTestCase
         $this->plugin->aroundRefreshPointsNumber($this->subject, $this->proceed, true);
     }
 
-    public function dataProvider_aroundRefreshPointsNumber()
+    public static function dataProvider_aroundRefreshPointsNumber()
     {
         return [
             [null, 1],

@@ -12,7 +12,7 @@
  * @category   Bolt
  * @package    Bolt_Boltpay
  *
- * @copyright  Copyright (c) 2017-2024 Bolt Financial, Inc (https://www.bolt.com)
+ * @copyright  Copyright (c) 2017-2024 Bolt Financial, Inc (https://www.boltapp.com)
  * @license    http://opensource.org/licenses/osl-3.0.php  Open Software License (OSL 3.0)
  */
 
@@ -32,6 +32,8 @@ use Magento\Framework\DataObjectFactory;
 use Magento\Store\Model\Store;
 use Magento\Store\Model\StoreManagerInterface;
 use PHPUnit_Framework_MockObject_MockObject as MockObject;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Test;
 
 /**
  * @coversDefaultClass \Bolt\Boltpay\Helper\SSOHelper
@@ -78,8 +80,7 @@ class SSOHelperTest extends BoltTestCase
         $this->storeManager = $this->createMock(StoreManagerInterface::class);
         $this->dataObjectFactory = $this->createMock(DataObjectFactory::class);
         $this->apiHelper = $this->createMock(ApiHelper::class);
-        $this->currentMock = $this->getMockBuilder(SSOHelper::class)
-            ->setMethods(['getOAuthConfiguration', 'exchangeToken', 'parseAndValidateJWT', 'getPayload'])
+        $this->currentMock = $this->getMockBuilderWithMethods(SSOHelper::class, ['getOAuthConfiguration', 'exchangeToken', 'parseAndValidateJWT', 'getPayload'])
             ->setConstructorArgs([
                 $this->context,
                 $this->configHelper,
@@ -95,6 +96,7 @@ class SSOHelperTest extends BoltTestCase
      *
      * @covers ::__construct
      */
+    #[Test]
     public function constructor_always_setsInternalProperties()
     {
         $instance = new SSOHelper(
@@ -116,6 +118,7 @@ class SSOHelperTest extends BoltTestCase
      *
      * @covers ::getOAuthConfiguration
      */
+    #[Test]
     public function getOAuthConfiguration_returnsCorrectValue()
     {
         $store = $this->createMock(Store::class);
@@ -135,6 +138,7 @@ class SSOHelperTest extends BoltTestCase
      *
      * @covers ::exchangeToken
      */
+    #[Test]
     public function exchangeToken_returnsExceptionMessage_ifExceptionIsThrown()
     {
         $this->storeManager->expects(static::once())->method('getStore')->willThrowException(new Exception('test exception'));
@@ -151,13 +155,15 @@ class SSOHelperTest extends BoltTestCase
      * @param mixed        $responseBody
      * @param mixed|string $expected
      */
+    #[Test]
+    #[DataProvider('exchangeTokenProvider')]
     public function exchangeToken_returnsCorrectValue_forAllCases($responseBody, $expected)
     {
         $store = $this->createMock(Store::class);
         $store->expects(static::once())->method('getId')->willReturn(1);
         $this->storeManager->expects(static::once())->method('getStore')->willReturn($store);
         $this->configHelper->expects(static::once())->method('getApiKey')->with(1)->willReturn('test api key');
-        $dataObject = $this->createPartialMock(DataObject::class, ['setDynamicApiUrl', 'setApiKey', 'setApiData', 'setContentType']);
+        $dataObject = $this->createPartialMockWithMethods(DataObject::class, ['setDynamicApiUrl', 'setApiKey', 'setApiData', 'setContentType']);
         $dataObject->expects(static::once())->method('setDynamicApiUrl')->with('oauth/token');
         $dataObject->expects(static::once())->method('setApiKey')->with('test api key');
         $dataObject->expects(static::once())->method('setApiData')->with('grant_type=authorization_code&code=abc&scope=openid&client_id=clientid&client_secret=clientsecret');
@@ -165,7 +171,7 @@ class SSOHelperTest extends BoltTestCase
         $this->dataObjectFactory->expects(static::once())->method('create')->willReturn($dataObject);
         $request = $this->createMock(Request::class);
         $this->apiHelper->expects(static::once())->method('buildRequest')->with($dataObject)->willReturn($request);
-        $response = $this->createPartialMock(Response::class, ['getResponse']);
+        $response = $this->createPartialMockWithMethods(Response::class, ['getResponse']);
         $response->expects(static::once())->method('getResponse')->willReturn($responseBody);
         $this->apiHelper->expects(static::once())->method('sendRequest')->with($request)->willReturn($response);
         $this->assertEquals($expected, TestHelper::invokeMethod($this->currentMock, 'exchangeToken', ['abc', 'openid', 'clientid', 'clientsecret']));
@@ -176,7 +182,7 @@ class SSOHelperTest extends BoltTestCase
      *
      * @return array
      */
-    public function exchangeTokenProvider()
+    public static function exchangeTokenProvider()
     {
         return [
             ['responseBody' => [], 'expected' => 'empty response'],
@@ -192,6 +198,7 @@ class SSOHelperTest extends BoltTestCase
      *
      * @covers ::parseAndValidateJWT
      */
+    #[Test]
     public function parseAndValidateJWT_returnsCorrectValue_ifJWTParseThrowsException()
     {
         $this->currentMock->expects(static::once())->method('getPayload')->willThrowException(new Exception('test exception'));
@@ -211,6 +218,8 @@ class SSOHelperTest extends BoltTestCase
      * @param mixed        $payload
      * @param mixed|string $expected
      */
+    #[Test]
+    #[DataProvider('parseAndValidateJWTProvider')]
     public function parseAndValidateJWT_returnsCorrectValue_forAllCases($payload, $expected)
     {
         $this->currentMock->expects(static::once())->method('getPayload')->willReturn($payload);
@@ -225,7 +234,7 @@ class SSOHelperTest extends BoltTestCase
      *
      * @return array
      */
-    public function parseAndValidateJWTProvider()
+    public static function parseAndValidateJWTProvider()
     {
         return [
             [

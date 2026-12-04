@@ -11,7 +11,7 @@
  *
  * @category   Bolt
  * @package    Bolt_Boltpay
- * @copyright  Copyright (c) 2017-2023 Bolt Financial, Inc (https://www.bolt.com)
+ * @copyright  Copyright (c) 2017-2023 Bolt Financial, Inc (https://www.boltapp.com)
  * @license    http://opensource.org/licenses/osl-3.0.php  Open Software License (OSL 3.0)
  */
 
@@ -44,6 +44,8 @@ use Magento\SalesRule\Model\RuleRepository;
 use Magento\Framework\Exception\NoSuchEntityException;
 use Bolt\Boltpay\Model\EventsForThirdPartyModules;
 use Magento\TestFramework\Helper\Bootstrap;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Test;
 
 /**
  * Class DiscountTest
@@ -146,15 +148,14 @@ class DiscountTest extends BoltTestCase
         $this->configHelper = $this->createMock(ConfigHelper::class);
         $this->bugsnag = $this->createMock(Bugsnag::class);
         $this->appState = $this->createMock(AppState::class);
-        $this->eventsForThirdPartyModules = $this->createPartialMock(EventsForThirdPartyModules::class, ['runFilter','dispatchEvent']);
-        $this->eventsForThirdPartyModules->method('runFilter')->will($this->returnArgument(1));
-        $this->sessionHelper = $this->getMockBuilder(Session::class)
+        $this->eventsForThirdPartyModules = $this->createPartialMockWithMethods(EventsForThirdPartyModules::class, ['runFilter','dispatchEvent']);
+        $this->eventsForThirdPartyModules->method('runFilter')->willReturnArgument(1);
+        $this->sessionHelper = $this->getMockBuilderWithMethods(Session::class, ['getCheckoutSession', 'getGiftCardsData'])
             ->disableOriginalConstructor()
-            ->setMethods(['getCheckoutSession', 'getGiftCardsData'])
             ->getMock();
         $this->logHelper = $this->createMock(LogHelper::class);
-        $this->quote = $this->createPartialMock(Quote::class, ['getMpGiftCards']);
-        $this->connectionMock = $this->createPartialMock(
+        $this->quote = $this->createPartialMockWithMethods(Quote::class, ['getMpGiftCards']);
+        $this->connectionMock = $this->createPartialMockWithMethods(
             Mysql::class,
             ['query', 'beginTransaction', 'commit', 'getConnection', 'getTableName', 'rollBack']
         );
@@ -168,11 +169,10 @@ class DiscountTest extends BoltTestCase
      * based on provided parameters
      *
      * @param array $methods to be mocked
-     * @param bool  $enableProxyingToOriginalMethods configuration flag
      */
-    private function initCurrentMock($methods = null, $enableProxyingToOriginalMethods = false)
+    private function initCurrentMock($methods = null)
     {
-        $builder = $this->getMockBuilder(Discount::class)
+        $builder = $this->getMockBuilderWithMethods(Discount::class, $methods)
             ->setConstructorArgs(
                 [
                     $this->context,
@@ -189,12 +189,7 @@ class DiscountTest extends BoltTestCase
                     $this->ruleRepositoryMock,
                     $this->eventsForThirdPartyModules
                 ]
-            )
-            ->setMethods($methods);
-
-        if ($enableProxyingToOriginalMethods) {
-            $builder->enableProxyingToOriginalMethods();
-        }
+            );
 
         $this->currentMock = $builder->getMock();
     }
@@ -205,6 +200,7 @@ class DiscountTest extends BoltTestCase
      *
      * @covers ::__construct
      */
+    #[Test]
     public function constructor_always_setsInternalProperties()
     {
         $instance = new Discount(
@@ -246,10 +242,11 @@ class DiscountTest extends BoltTestCase
      *
      * @throws ReflectionException if updateTotals method doesn't exist
      */
+    #[Test]
     public function updateTotals_always_collectsTotalsAndSavesTheQuote()
     {
         $this->initCurrentMock();
-        $quote = $this->createPartialMock(
+        $quote = $this->createPartialMockWithMethods(
             Quote::class,
             [
                 'getShippingAddress',
@@ -283,6 +280,8 @@ class DiscountTest extends BoltTestCase
      * @param bool $payForEverything Amasty Gift Card config value
      * @param bool $expectedResult of the method call
      */
+    #[Test]
+    #[DataProvider('getAmastyPayForEverything_withVariousPayConfigsProvider')]
     public function getAmastyPayForEverything_withVariousPayConfigs_returnsPayForEverythingState(
         $hasGiftCardConfig,
         $payForEverything,
@@ -309,7 +308,7 @@ class DiscountTest extends BoltTestCase
      * @return array[] containing whether Amasty Gift Card config is present flag, payForEverything config value
      * and expectedResult of the method call
      */
-    public function getAmastyPayForEverything_withVariousPayConfigsProvider()
+    public static function getAmastyPayForEverything_withVariousPayConfigsProvider()
     {
         return [
             ['hasGiftCardConfig' => false, 'payForEverything' => false, 'expectedResult' => true],
@@ -322,18 +321,17 @@ class DiscountTest extends BoltTestCase
      * @test
      * @covers ::loadUnirgyGiftCertData
      */
+    #[Test]
     public function loadUnirgyGiftCertData()
     {
         $storeId = 11;
         $couponCode = 'godieo1';
         $this->initCurrentMock();
         // mock for class \Unirgy\Giftcert\Model\GiftcertRepository that doesn't not exist
-        $giftCertRepository = $this->getMockBuilder(\stdclass::class)
-            ->setMethods(['get'])
+        $giftCertRepository = $this->getMockBuilderWithMethods(\stdclass::class, ['get'])
             ->disableOriginalConstructor()
             ->getMock();
-        $giftCertMock = $this->getMockBuilder('\Unirgy\Giftcert\Model\Cert')
-            ->setMethods(['getStoreId', 'getData'])
+        $giftCertMock = $this->getMockBuilderWithMethods('\Unirgy\Giftcert\Model\Cert', ['getStoreId', 'getData'])
             ->disableOriginalConstructor()
             ->getMock();
         $giftCertMock->expects(self::once())->method('getStoreId')->willReturn($storeId);
@@ -354,14 +352,14 @@ class DiscountTest extends BoltTestCase
      * @test
      * @covers ::loadUnirgyGiftCertData
      */
+    #[Test]
     public function loadUnirgyGiftCertData_noGiftCert()
     {
         $storeId = 11;
         $couponCode = 'godieo1';
         $this->initCurrentMock();
         // mock for class \Unirgy\Giftcert\Model\GiftcertRepository that doesn't not exist
-        $giftCertRepository = $this->getMockBuilder(\stdclass::class)
-            ->setMethods(['get'])
+        $giftCertRepository = $this->getMockBuilderWithMethods(\stdclass::class, ['get'])
             ->disableOriginalConstructor()
             ->getMock();
 
@@ -382,13 +380,13 @@ class DiscountTest extends BoltTestCase
      *
      * @throws \Magento\Framework\Exception\NoSuchEntityException from tested method
      */
+    #[Test]
     public function getUnirgyGiftCertBalanceByCode_withGiftcertCodeList_returnsSummedBalances()
     {
         $this->initCurrentMock();
         $giftCertCode = ' qwerty , asdfgh   , zxcvbn,mnbvcx, tyuop';
 
-        $unirgyInstanceMock = $this->getMockBuilder('\Unirgy\Giftcert\Model\Cert')
-            ->setMethods(['get'])
+        $unirgyInstanceMock = $this->getMockBuilderWithMethods('\Unirgy\Giftcert\Model\Cert', ['get'])
             ->disableOriginalConstructor()
             ->getMock();
 
@@ -406,7 +404,7 @@ class DiscountTest extends BoltTestCase
             );
 
         $result = $this->currentMock->getUnirgyGiftCertBalanceByCode($giftCertCode);
-        static::assertThat($result, static::isType('float'));
+        static::assertIsFloat($result);
         static::assertEquals(5913.46, $result);
     }
 
@@ -418,17 +416,15 @@ class DiscountTest extends BoltTestCase
      *
      * @throws ReflectionException if unable to set internal mock properties
      */
+    #[Test]
     public function loadCouponCodeData_withCouponCode_returnCouponObject()
     {
         $this->initCurrentMock();
         $couponCode = 'testCouponCode';
 
-        $couponMock = $this->getMockBuilder(\Magento\SalesRule\Model\Coupon::class)
-            ->setMethods(
-                [
+        $couponMock = $this->getMockBuilderWithMethods(\Magento\SalesRule\Model\Coupon::class, [
                     'loadByCode'
-                ]
-            )
+                ])
             ->disableOriginalConstructor()
             ->getMock();
 
@@ -447,6 +443,7 @@ class DiscountTest extends BoltTestCase
      * @covers ::convertToBoltDiscountType
      *
      */
+    #[Test]
     public function convertToBoltDiscountType_withEmptyCouponCode_returnEmptyString()
     {
         $this->initCurrentMock();
@@ -460,6 +457,7 @@ class DiscountTest extends BoltTestCase
      * @covers ::convertToBoltDiscountType
      *
      */
+    #[Test]
     public function convertToBoltDiscountType_loadCouponCodeDataThrowsException_notifyException()
     {
         $this->initCurrentMock(['loadCouponCodeData']);
@@ -476,6 +474,7 @@ class DiscountTest extends BoltTestCase
      * @test
      * @covers ::convertToBoltDiscountType
      */
+    #[Test]
     public function convertToBoltDiscountType_withEmptyDiscountCode_returnsDefaultValue()
     {
         $this->initCurrentMock();
@@ -494,6 +493,8 @@ class DiscountTest extends BoltTestCase
      * @param string $types
      * @param bool $expectedResult of the method call
      */
+    #[Test]
+    #[DataProvider('convertToBoltDiscountType_withVariousTypesProvider')]
     public function convertToBoltDiscountType_withVariousTypes_returnsBoltDiscountTypeValue(
         $types,
         $expectedResult
@@ -517,7 +518,7 @@ class DiscountTest extends BoltTestCase
      *
      * @return array[] containing Magento discount type and expected result of the method call
      */
-    public function convertToBoltDiscountType_withVariousTypesProvider()
+    public static function convertToBoltDiscountType_withVariousTypesProvider()
     {
         return [
             ['types' => 'by_fixed', 'expectedResult' => 'fixed_amount'],
@@ -535,6 +536,7 @@ class DiscountTest extends BoltTestCase
      * @covers ::convertToBoltDiscountType
      *
      */
+    #[Test]
     public function convertToBoltDiscountType_withFreeShippintCoupon_returnsBoltDiscountTypeValue()
     {
         $objectManager = Bootstrap::getObjectManager();
@@ -559,25 +561,23 @@ class DiscountTest extends BoltTestCase
      *
      * @throws ReflectionException if unable to set internal mock properties
      */
+    #[Test]
     public function setCouponCode_savesProperly()
     {
         $this->initCurrentMock();
         
         $couponCode = 'testcoupon';
         
-        $addressMock = $this->getMockBuilder(Quote\Address::class)
-            ->setMethods(
-                [
+        $addressMock = $this->getMockBuilderWithMethods(Quote\Address::class, [
                     'setAppliedRuleIds',
                     'setCollectShippingRates'
-                ]
-            )
+                ])
             ->disableOriginalConstructor()
             ->getMock();
         $addressMock->expects(static::once())->method('setAppliedRuleIds')->with('')->willReturnSelf();
         $addressMock->expects(static::once())->method('setCollectShippingRates')->with(true)->willReturnSelf();
 
-        $quote = $this->createPartialMock(
+        $quote = $this->createPartialMockWithMethods(
             Quote::class,
             [
                 'getShippingAddress',

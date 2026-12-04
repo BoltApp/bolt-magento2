@@ -11,7 +11,7 @@
  *
  * @category   Bolt
  * @package    Bolt_Boltpay
- * @copyright  Copyright (c) 2017-2023 Bolt Financial, Inc (https://www.bolt.com)
+ * @copyright  Copyright (c) 2017-2023 Bolt Financial, Inc (https://www.boltapp.com)
  * @license    http://opensource.org/licenses/osl-3.0.php  Open Software License (OSL 3.0)
  */
 
@@ -37,6 +37,7 @@ use Magento\Framework\Registry;
 use Magento\Framework\View\Result\PageFactory;
 use Magento\Store\Model\StoreManagerInterface;
 use Bolt\Boltpay\Model\EventsForThirdPartyModules;
+use PHPUnit\Framework\Attributes\Test;
 
 /**
  * Class DataTest
@@ -235,7 +236,7 @@ class DataTest extends BoltTestCase
             ->with(self::STORE_ID)
             ->willReturn(self::CDN_URL_SANDBOX);
 
-        $this->quoteMock = $this->createPartialMock(
+        $this->quoteMock = $this->createPartialMockWithMethods(
             \Magento\Quote\Model\Quote::class,
             [
                 'getStoreId',
@@ -251,14 +252,13 @@ class DataTest extends BoltTestCase
         $this->resultJsonFactory->method('create')->willReturn($this->resultJsonMock);
 
         $this->dataObjectFactoryMock = $this->createMock(DataObjectFactory::class);
-        $this->sessionMock = $this->createPartialMock(
+        $this->sessionMock = $this->createPartialMockWithMethods(
             \Magento\Backend\Model\Session\Quote::class,
             ['getStoreId', 'getStore']
         );
-        $this->orderCreateModel = $this->getMockBuilder(
+        $this->orderCreateModel = $this->getMockBuilderWithMethods(
             \Magento\Sales\Model\AdminOrder\Create::class
-        )->disableOriginalConstructor()
-            ->setMethods([])
+        , [])->disableOriginalConstructor()
             ->getMock();
         $this->quoteBillingAddressMock = $this->createMock(\Magento\Quote\Model\Quote\Address::class);
         $this->productHelperMock = $this->createMock(Product::class);
@@ -267,13 +267,13 @@ class DataTest extends BoltTestCase
         $this->resultForwardFactoryMock = $this->createMock(ForwardFactory::class);
         $this->storeManagerMock = $this->createMock(StoreManagerInterface::class);
         $this->coreRegistryMock = $this->createMock(Registry::class);
-        $this->coreRegistryMock = $this->createPartialMock(
+        $this->coreRegistryMock = $this->createPartialMockWithMethods(
             Registry::class,
             ['unregister', 'register']
         );
-        $this->eventsForThirdPartyModulesMock = $this->createPartialMock(EventsForThirdPartyModules::class, ['dispatchEvent']);
+        $this->eventsForThirdPartyModulesMock = $this->createPartialMockWithMethods(EventsForThirdPartyModules::class, ['dispatchEvent']);
         $this->eventsForThirdPartyModulesMock->method('dispatchEvent')->willReturnSelf();
-        $this->currentMock = $this->getMockBuilder(Data::class)
+        $this->currentMock = $this->getMockBuilderWithMethods(Data::class, ['_getSession', '_initSession', '_getOrderCreateModel'])
             ->setConstructorArgs(
                 [
                     $this->context,
@@ -287,7 +287,6 @@ class DataTest extends BoltTestCase
                     $this->eventsForThirdPartyModulesMock
                 ]
             )
-            ->setMethods(['_getSession', '_initSession', '_getOrderCreateModel'])
             ->getMock();
         $this->currentMock->method('_getSession')->willReturn($this->sessionMock);
         $this->currentMock->method('_getOrderCreateModel')->willReturn($this->orderCreateModel);
@@ -315,6 +314,7 @@ class DataTest extends BoltTestCase
      *
      * @covers ::__construct
      */
+    #[Test]
     public function constructor_always_setsInternalProperties()
     {
         $instance = new Data(
@@ -344,6 +344,7 @@ class DataTest extends BoltTestCase
      *
      * @covers ::execute
      */
+    #[Test]
     public function execute_NoBoltpayOrder()
     {
         $storeMock = $this->createMock(\Magento\Store\Model\Store::class);
@@ -364,8 +365,7 @@ class DataTest extends BoltTestCase
                 ]
             )
         );
-        $currentMock = $this->getMockBuilder(Data::class)
-            ->setMethods(['getRequest', '_getSession', '_initSession', '_getOrderCreateModel'])
+        $currentMock = $this->getMockBuilderWithMethods(Data::class, ['getRequest', '_getSession', '_initSession', '_getOrderCreateModel'])
             ->setConstructorArgs(
                 [
                     $this->context,
@@ -394,6 +394,7 @@ class DataTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function execute_HappyPath()
     {
         $storeMock = $this->createMock(\Magento\Store\Model\Store::class);
@@ -401,8 +402,7 @@ class DataTest extends BoltTestCase
         $this->sessionMock->method('getStore')->willReturn($storeMock);
         $this->sessionMock->method('getStoreId')->willReturn(self::STORE_ID);
 
-        $boltpayOrder = $this->getMockBuilder(Response::class)
-            ->setMethods(['getResponse'])
+        $boltpayOrder = $this->getMockBuilderWithMethods(Response::class, ['getResponse'])
             ->disableOriginalConstructor()
             ->getMock();
         $boltpayOrder->method('getResponse')
@@ -423,8 +423,7 @@ class DataTest extends BoltTestCase
                 ]
             )
         );
-        $currentMock = $this->getMockBuilder(Data::class)
-            ->setMethods(['getRequest', '_getSession', '_initSession', '_getOrderCreateModel'])
+        $currentMock = $this->getMockBuilderWithMethods(Data::class, ['getRequest', '_getSession', '_initSession', '_getOrderCreateModel'])
             ->setConstructorArgs(
                 [
                     $this->context,
@@ -452,6 +451,7 @@ class DataTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function execute_ThrowsException()
     {
         $this->expectException(\Exception::class);
@@ -471,8 +471,7 @@ class DataTest extends BoltTestCase
                 ]
             )
         );
-        $currentMock = $this->getMockBuilder(Data::class)
-            ->setMethods(['getRequest', '_getSession', '_initSession', '_getOrderCreateModel'])
+        $currentMock = $this->getMockBuilderWithMethods(Data::class, ['getRequest', '_getSession', '_initSession', '_getOrderCreateModel'])
             ->setConstructorArgs(
                 [
                     $this->context,
@@ -508,6 +507,7 @@ class DataTest extends BoltTestCase
      *
      * @covers ::execute
      */
+    #[Test]
     public function execute_withSessionStoreIdNotSet_returnsErrorResponse()
     {
         $this->sessionMock->expects(static::once())->method('getStoreId')->willReturn(null);
@@ -535,6 +535,7 @@ class DataTest extends BoltTestCase
      *
      * @covers ::execute
      */
+    #[Test]
     public function execute_withAlreadyUsedCustomerEmail_returnsErrorResponse()
     {
         $this->sessionMock->expects(static::once())->method('getStoreId')->willReturn(self::STORE_ID);

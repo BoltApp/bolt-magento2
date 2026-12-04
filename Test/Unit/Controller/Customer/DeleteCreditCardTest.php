@@ -11,7 +11,7 @@
  *
  * @category   Bolt
  * @package    Bolt_Boltpay
- * @copyright  Copyright (c) 2017-2023 Bolt Financial, Inc (https://www.bolt.com)
+ * @copyright  Copyright (c) 2017-2023 Bolt Financial, Inc (https://www.boltapp.com)
  * @license    http://opensource.org/licenses/osl-3.0.php  Open Software License (OSL 3.0)
  */
 
@@ -27,6 +27,8 @@ use Magento\Framework\Message\Manager;
 use Magento\Store\App\Response\Redirect;
 use Magento\Framework\Data\Form\FormKey\Validator;
 use Magento\Customer\Model\Session;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Test;
 
 class DeleteCreditCardTest extends BoltTestCase
 {
@@ -82,51 +84,45 @@ class DeleteCreditCardTest extends BoltTestCase
     {
         $this->contextMock = $this->createMock(Context::class);
 
-        $this->bugsnagMock = $this->getMockBuilder(Bugsnag::class)
+        $this->bugsnagMock = $this->getMockBuilderWithMethods(Bugsnag::class, ['notifyException'])
             ->disableOriginalConstructor()
-            ->setMethods(['notifyException'])
             ->getMock();
 
-        $this->customerCreditCardFactoryMock = $this->getMockBuilder(CustomerCreditCardFactory::class)
+        $this->customerCreditCardFactoryMock = $this->getMockBuilderWithMethods(CustomerCreditCardFactory::class, ['create', 'load', 'delete', 'getId', 'getCustomerId'])
             ->disableOriginalConstructor()
-            ->setMethods(['create', 'load', 'delete', 'getId', 'getCustomerId'])
             ->getMock();
 
-        $this->requestMock = $this->getMockBuilder(Http::class)
+        $this->requestMock = $this->getMockBuilderWithMethods(Http::class, ['getParam'])
             ->disableOriginalConstructor()
-            ->setMethods(['getParam'])
             ->getMock();
 
-        $this->messageMock = $this->getMockBuilder(Manager::class)
+        $this->messageMock = $this->getMockBuilderWithMethods(Manager::class, ['addSuccessMessage', 'addExceptionMessage', 'addErrorMessage'])
             ->disableOriginalConstructor()
-            ->setMethods(['addSuccessMessage', 'addExceptionMessage', 'addErrorMessage'])
             ->getMock();
 
-        $this->validatorMock = $this->getMockBuilder(Validator::class)
+        $this->validatorMock = $this->getMockBuilderWithMethods(Validator::class, ['validate'])
             ->disableOriginalConstructor()
-            ->setMethods(['validate'])
             ->getMock();
 
-        $this->redirectMock = $this->getMockBuilder(Redirect::class)
+        $this->redirectMock = $this->getMockBuilderWithMethods(Redirect::class, ['getRefererUrl'])
             ->disableOriginalConstructor()
-            ->setMethods(['getRefererUrl'])
             ->getMock();
 
-        $this->customerSession = $this->createPartialMock(Session::class, ['getCustomerId']);
+        $this->customerSession = $this->createPartialMockWithMethods(Session::class, ['getCustomerId']);
 
         $this->contextMock->method('getMessageManager')->willReturn($this->messageMock);
         $this->contextMock->method('getRedirect')->willReturn($this->redirectMock);
 
 
 
-        $this->currentMock = $this->getMockBuilder(DeleteCreditCard::class)
+        $this->currentMock = $this->getMockBuilderWithMethods(DeleteCreditCard::class, ['getRequest', '_redirect'])
             ->setConstructorArgs([
                 $this->contextMock,
                 $this->bugsnagMock,
                 $this->customerCreditCardFactoryMock,
                 $this->validatorMock,
                 $this->customerSession
-            ])->setMethods(['getRequest', '_redirect'])
+            ])
             ->getMock();
     }
 
@@ -134,6 +130,7 @@ class DeleteCreditCardTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function execute_success()
     {
         $this->validatorMock->expects(self::once())->method('validate')->with($this->requestMock)->willReturn(true);
@@ -159,7 +156,7 @@ class DeleteCreditCardTest extends BoltTestCase
         $this->assertSame($this->redirectMock, $this->currentMock->execute());
     }
 
-    public function dataProvider_execute_withInvalidIdParameter()
+    public static function dataProvider_execute_withInvalidIdParameter()
     {
         return [
             [self::ID, 'test', self::CUSTOMER_ID],
@@ -174,6 +171,8 @@ class DeleteCreditCardTest extends BoltTestCase
      * @dataProvider dataProvider_execute_withInvalidIdParameter
      * @test
      */
+    #[Test]
+    #[DataProvider('dataProvider_execute_withInvalidIdParameter')]
     public function execute_withInvalidIdParameter($id, $customerId, $customerSessionId)
     {
         $this->validatorMock->expects(self::once())->method('validate')->with($this->requestMock)->willReturn(true);
@@ -201,6 +200,7 @@ class DeleteCreditCardTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function execute_withMissingIdParameter()
     {
         $this->validatorMock->expects(self::once())->method('validate')->with($this->requestMock)->willReturn(true);
@@ -220,6 +220,7 @@ class DeleteCreditCardTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function execute_withException()
     {
         $this->validatorMock->expects(self::once())->method('validate')->with($this->requestMock)->willReturn(true);
@@ -246,6 +247,7 @@ class DeleteCreditCardTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function execute_withInvalidFormKey()
     {
         $this->validatorMock->expects(self::once())->method('validate')->with($this->requestMock)->willReturn(false);

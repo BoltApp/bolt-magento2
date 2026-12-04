@@ -11,7 +11,7 @@
  *
  * @category   Bolt
  * @package    Bolt_Boltpay
- * @copyright  Copyright (c) 2017-2024 Bolt Financial, Inc (https://www.bolt.com)
+ * @copyright  Copyright (c) 2017-2024 Bolt Financial, Inc (https://www.boltapp.com)
  * @license    http://opensource.org/licenses/osl-3.0.php  Open Software License (OSL 3.0)
  */
 
@@ -22,6 +22,7 @@ use Bolt\Boltpay\Helper\Config as ConfigHelper;
 use Magento\Framework\App\Helper\Context;
 use Bolt\Boltpay\Test\Unit\BoltTestCase;
 use Bolt\Boltpay\Helper\Log;
+use PHPUnit\Framework\Attributes\Test;
 
 /**
  * Class LogTest
@@ -58,18 +59,17 @@ class LogTest extends BoltTestCase
     public function setUpInternal()
     {
         $this->context = $this->createMock(Context::class);
-        $this->boltLoger = $this->createPartialMock(
+        $this->boltLoger = $this->createPartialMockWithMethods(
             BoltLogger::class,
             ['info']
         );
-        $this->configHelper = $this->createPartialMock(
+        $this->configHelper = $this->createPartialMockWithMethods(
             ConfigHelper::class,
             ['isDebugModeOn']
         );
 
 
-        $this->currentMock = $this->getMockBuilder(Log::class)
-            ->setMethods(['info', 'isDebugModeOn'])
+        $this->currentMock = $this->getMockBuilderWithMethods(Log::class, ['info', 'isDebugModeOn'])
             ->enableOriginalConstructor()
             ->setConstructorArgs(
                 [
@@ -87,6 +87,7 @@ class LogTest extends BoltTestCase
      *
      * @covers ::__construct
      */
+    #[Test]
     public function constructor_always_setsInternalProperties()
     {
         $instance = new Log(
@@ -102,6 +103,7 @@ class LogTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function addInfoLog_success()
     {
         $this->configHelper->expects(self::once())->method('isDebugModeOn')->willReturn(true);
@@ -113,6 +115,7 @@ class LogTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function addInfoLog_fail()
     {
         $this->configHelper->expects(self::once())->method('isDebugModeOn')->willReturn(false);

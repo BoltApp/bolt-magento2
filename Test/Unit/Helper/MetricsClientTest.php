@@ -11,7 +11,7 @@
  *
  * @category   Bolt
  * @package    Bolt_Boltpay
- * @copyright  Copyright (c) 2017-2023 Bolt Financial, Inc (https://www.bolt.com)
+ * @copyright  Copyright (c) 2017-2023 Bolt Financial, Inc (https://www.boltapp.com)
  * @license    http://opensource.org/licenses/osl-3.0.php  Open Software License (OSL 3.0)
  */
 
@@ -36,6 +36,8 @@ use GuzzleHttp\Psr7\Request;
 use GuzzleHttp\Exception\RequestException;
 use org\bovigo\vfs\vfsStream;
 use Bolt\Boltpay\Helper\FeatureSwitch\Decider;
+use PHPUnit\Framework\Attributes\Test;
+use Bolt\Boltpay\Test\Unit\TestHelper;
 
 class MetricsClientTest extends BoltTestCase
 {
@@ -162,8 +164,7 @@ class MetricsClientTest extends BoltTestCase
 
         // Partially Mock the Class we are tesing
         $methods = ['unlockFile', 'lockFile', 'getCurrentTime'];
-        $this->currentMock = $this->getMockBuilder(MetricsClient::class)
-            ->setMethods($methods)
+        $this->currentMock = $this->getMockBuilderWithMethods(MetricsClient::class, $methods)
             ->enableOriginalConstructor()
             ->setConstructorArgs(
                 [
@@ -181,12 +182,13 @@ class MetricsClientTest extends BoltTestCase
 
 
         $this->currentMock->method('getCurrentTime')
-            ->will($this->returnValue($this->timeStamp));
+            ->willReturn($this->timeStamp);
     }
 
     /**
      * @test
      */
+    #[Test]
     public function formatCountMetric()
     {
         $data = [
@@ -204,6 +206,7 @@ class MetricsClientTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function addMetricLatency()
     {
         $data = [
@@ -221,6 +224,7 @@ class MetricsClientTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function validWaitForFile()
     {
         $structure = [
@@ -232,8 +236,7 @@ class MetricsClientTest extends BoltTestCase
 
 
         $methods = ['getFilePath'];
-        $this->currentMock = $this->getMockBuilder(MetricsClient::class)
-            ->setMethods($methods)
+        $this->currentMock = $this->getMockBuilderWithMethods(MetricsClient::class, $methods)
             ->enableOriginalConstructor()
             ->setConstructorArgs(
                 [
@@ -250,7 +253,7 @@ class MetricsClientTest extends BoltTestCase
             ->getMock();
 
         $this->currentMock->method('getFilePath')
-            ->will($this->returnValue($root->url() . '/test/valid.json'));
+            ->willReturn($root->url() . '/test/valid.json');
 
         $outputFile = $this->currentMock->waitForFile();
 
@@ -261,6 +264,7 @@ class MetricsClientTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function inValidWaitForFile()
     {
         $structure = [
@@ -273,8 +277,7 @@ class MetricsClientTest extends BoltTestCase
 
 
         $methods = ['getFilePath', 'lockFile'];
-        $this->currentMock = $this->getMockBuilder(MetricsClient::class)
-            ->setMethods($methods)
+        $this->currentMock = $this->getMockBuilderWithMethods(MetricsClient::class, $methods)
             ->enableOriginalConstructor()
             ->setConstructorArgs(
                 [
@@ -291,16 +294,17 @@ class MetricsClientTest extends BoltTestCase
             ->getMock();
 
         $this->currentMock->method('lockFile')
-            ->will($this->returnValue(false));
+            ->willReturn(false);
 
         $this->currentMock->method('getFilePath')
-            ->will($this->returnValue($root->url() . '/test/valid.json'));
+            ->willReturn($root->url() . '/test/valid.json');
         $this->assertNull($this->currentMock->waitForFile());
     }
 
     /**
      * @test
      */
+    #[Test]
     public function emptyWaitForFile()
     {
         $structure = [
@@ -311,8 +315,7 @@ class MetricsClientTest extends BoltTestCase
 
 
         $methods = ['getFilePath'];
-        $this->currentMock = $this->getMockBuilder(MetricsClient::class)
-            ->setMethods($methods)
+        $this->currentMock = $this->getMockBuilderWithMethods(MetricsClient::class, $methods)
             ->enableOriginalConstructor()
             ->setConstructorArgs(
                 [
@@ -329,7 +332,7 @@ class MetricsClientTest extends BoltTestCase
             ->getMock();
 
         $this->currentMock->method('getFilePath')
-            ->will($this->returnValue($root->url() . '/test/nofile.json'));
+            ->willReturn($root->url() . '/test/nofile.json');
 
         $outputFile = $this->currentMock->waitForFile();
 
@@ -340,6 +343,7 @@ class MetricsClientTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function validWriteMetricToFile()
     {
         $structure = [
@@ -360,13 +364,13 @@ class MetricsClientTest extends BoltTestCase
         $this->initWriteMetricToFile();
 
         $this->currentMock->method('getFilePath')
-            ->will($this->returnValue($root->url() . '/test/metrics.json'));
+            ->willReturn($root->url() . '/test/metrics.json');
 
         $this->currentMock->method('getCurrentTime')
-            ->will($this->returnValue($this->timeStamp));
+            ->willReturn($this->timeStamp);
 
         $this->currentMock->method('waitForFile')
-            ->will($this->returnValue($workingFile));
+            ->willReturn($workingFile);
 
         $this->currentMock->writeMetricToFile($testMetric);
 
@@ -379,6 +383,7 @@ class MetricsClientTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function noFileWriteMetricToFile()
     {
         $structure = [
@@ -390,14 +395,14 @@ class MetricsClientTest extends BoltTestCase
         $this->initWriteMetricToFile();
 
         $this->currentMock->method('getFilePath')
-            ->will($this->returnValue($root->url() . '/test/metrics.json'));
+            ->willReturn($root->url() . '/test/metrics.json');
 
         $this->currentMock->method('getCurrentTime')
-            ->will($this->returnValue($this->timeStamp));
+            ->willReturn($this->timeStamp);
 
 
         $this->currentMock->expects($this->once())->method('waitForFile')
-            ->will($this->returnValue(null));
+            ->willReturn(null);
 
 
         $data = [
@@ -417,11 +422,12 @@ class MetricsClientTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function validProcessCountMetric()
     {
         $this->configHelper->expects($this->once())
             ->method('shouldCaptureMetrics')
-            ->will($this->returnValue(true));
+            ->willReturn(true);
 
 
         $this->initProcessMetrics();
@@ -436,11 +442,12 @@ class MetricsClientTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function validProcessLatencyMetric()
     {
         $this->configHelper->expects($this->once())
             ->method('shouldCaptureMetrics')
-            ->will($this->returnValue(true));
+            ->willReturn(true);
 
 
         $this->initProcessMetrics();
@@ -455,10 +462,11 @@ class MetricsClientTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function flagOffProcessCountMetric()
     {
         $this->configHelper->method('shouldCaptureMetrics')
-            ->will($this->returnValue(false));
+            ->willReturn(false);
 
         $this->initProcessMetrics();
 
@@ -471,10 +479,11 @@ class MetricsClientTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function flagOffProcessLatencyMetric()
     {
         $this->configHelper->method('shouldCaptureMetrics')
-            ->will($this->returnValue(false));
+            ->willReturn(false);
 
         $this->initProcessMetrics();
 
@@ -487,6 +496,7 @@ class MetricsClientTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function postValidMetrics()
     {
 
@@ -503,21 +513,21 @@ class MetricsClientTest extends BoltTestCase
         $this->initPostMetrics();
 
         $this->currentMock->method('getFilePath')
-            ->will($this->returnValue($root->url() . '/test/valid.json'));
+            ->willReturn($root->url() . '/test/valid.json');
 
         $this->currentMock->method('setClient')
-            ->will($this->returnValue($this->guzzleClient));
+            ->willReturn($this->guzzleClient);
 
         $this->configHelper->expects($this->once())
             ->method('shouldCaptureMetrics')
-            ->will($this->returnValue(true));
+            ->willReturn(true);
 
         $this->configHelper->expects($this->once())
             ->method('getApiKey')
-            ->will($this->returnValue("60c47bdb25b0b133840808ce5fd2879d6295c53d0265c70e311552fb2028b00b"));
+            ->willReturn("60c47bdb25b0b133840808ce5fd2879d6295c53d0265c70e311552fb2028b00b");
 
         $this->currentMock->method('waitForFile')
-            ->will($this->returnValue($workingFile));
+            ->willReturn($workingFile);
 
 
 
@@ -531,6 +541,7 @@ class MetricsClientTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function postMetrics_noWorkingFile()
     {
 
@@ -547,14 +558,14 @@ class MetricsClientTest extends BoltTestCase
         $this->initPostMetrics();
 
         $this->currentMock->method('getFilePath')
-            ->will($this->returnValue($root->url() . '/test/valid.json'));
+            ->willReturn($root->url() . '/test/valid.json');
 
         $this->currentMock->method('setClient')
-            ->will($this->returnValue($this->guzzleClient));
+            ->willReturn($this->guzzleClient);
 
         $this->configHelper->expects($this->once())
             ->method('shouldCaptureMetrics')
-            ->will($this->returnValue(true));
+            ->willReturn(true);
 
         $this->configHelper->expects($this->never())
             ->method('getApiKey');
@@ -568,6 +579,7 @@ class MetricsClientTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function postNoCacheBatchMetrics()
     {
 
@@ -584,22 +596,22 @@ class MetricsClientTest extends BoltTestCase
         $this->initPostMetrics();
 
         $this->currentMock->method('getFilePath')
-            ->will($this->returnValue($root->url() . '/test/valid.json'));
+            ->willReturn($root->url() . '/test/valid.json');
 
         $this->currentMock->method('setClient')
-            ->will($this->returnValue($this->guzzleClient));
+            ->willReturn($this->guzzleClient);
 
         $this->configHelper->method('shouldCaptureMetrics')
-            ->will($this->returnValue(true));
+            ->willReturn(true);
 
         $this->currentMock->method('loadFromCache')
-            ->will($this->returnValue(false));
+            ->willReturn(false);
 
         $this->configHelper->method('getApiKey')
-            ->will($this->returnValue("60c47bdb25b0b133840808ce5fd2879d6295c53d0265c70e311552fb2028b00b"));
+            ->willReturn("60c47bdb25b0b133840808ce5fd2879d6295c53d0265c70e311552fb2028b00b");
 
         $this->currentMock->method('waitForFile')
-            ->will($this->returnValue($workingFile));
+            ->willReturn($workingFile);
 
 
 
@@ -613,6 +625,7 @@ class MetricsClientTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function postOldBatchMetrics()
     {
 
@@ -629,22 +642,22 @@ class MetricsClientTest extends BoltTestCase
         $this->initPostMetrics();
 
         $this->currentMock->method('getFilePath')
-            ->will($this->returnValue($root->url() . '/test/valid.json'));
+            ->willReturn($root->url() . '/test/valid.json');
 
         $this->currentMock->method('setClient')
-            ->will($this->returnValue($this->guzzleClient));
+            ->willReturn($this->guzzleClient);
 
         $this->configHelper->method('shouldCaptureMetrics')
-            ->will($this->returnValue(true));
+            ->willReturn(true);
 
         $this->currentMock->method('loadFromCache')
-            ->will($this->returnValue(microtime(true) - 40000000));
+            ->willReturn(microtime(true) - 40000000);
 
         $this->configHelper->method('getApiKey')
-            ->will($this->returnValue("60c47bdb25b0b133840808ce5fd2879d6295c53d0265c70e311552fb2028b00b"));
+            ->willReturn("60c47bdb25b0b133840808ce5fd2879d6295c53d0265c70e311552fb2028b00b");
 
         $this->currentMock->method('waitForFile')
-            ->will($this->returnValue($workingFile));
+            ->willReturn($workingFile);
 
 
 
@@ -658,6 +671,7 @@ class MetricsClientTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function postRecentBatchMetrics()
     {
 
@@ -674,22 +688,22 @@ class MetricsClientTest extends BoltTestCase
         $this->initPostMetrics();
 
         $this->currentMock->method('getFilePath')
-            ->will($this->returnValue($root->url() . '/test/valid.json'));
+            ->willReturn($root->url() . '/test/valid.json');
 
         $this->currentMock->method('setClient')
-            ->will($this->returnValue($this->guzzleClient));
+            ->willReturn($this->guzzleClient);
 
         $this->configHelper->method('shouldCaptureMetrics')
-            ->will($this->returnValue(true));
+            ->willReturn(true);
 
         $this->currentMock->method('loadFromCache')
-            ->will($this->returnValue(microtime(true)));
+            ->willReturn(microtime(true));
 
         $this->configHelper->method('getApiKey')
-            ->will($this->returnValue("60c47bdb25b0b133840808ce5fd2879d6295c53d0265c70e311552fb2028b00b"));
+            ->willReturn("60c47bdb25b0b133840808ce5fd2879d6295c53d0265c70e311552fb2028b00b");
 
         $this->currentMock->method('waitForFile')
-            ->will($this->returnValue($workingFile));
+            ->willReturn($workingFile);
 
 
 
@@ -699,6 +713,7 @@ class MetricsClientTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function postInValidMetrics()
     {
         $unSuccessfulEndpoint = new MockHandler([
@@ -720,21 +735,21 @@ class MetricsClientTest extends BoltTestCase
         $this->initPostMetrics();
 
         $this->currentMock->method('getFilePath')
-            ->will($this->returnValue($root->url() . '/test/valid.json'));
+            ->willReturn($root->url() . '/test/valid.json');
 
         $this->currentMock->method('setClient')
-            ->will($this->returnValue($this->guzzleClient));
+            ->willReturn($this->guzzleClient);
 
         $this->configHelper->expects($this->once())
             ->method('shouldCaptureMetrics')
-            ->will($this->returnValue(true));
+            ->willReturn(true);
 
         $this->configHelper->expects($this->once())
             ->method('getApiKey')
-            ->will($this->returnValue("60c47bdb25b0b133840808ce5fd2879d6295c53d0265c70e311552fb2028b00b"));
+            ->willReturn("60c47bdb25b0b133840808ce5fd2879d6295c53d0265c70e311552fb2028b00b");
 
         $this->currentMock->method('waitForFile')
-            ->will($this->returnValue($workingFile));
+            ->willReturn($workingFile);
 
 
         $this->assertNull($this->currentMock->postMetrics());
@@ -747,6 +762,7 @@ class MetricsClientTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function postMetricsBadEndpoint()
     {
 
@@ -769,22 +785,22 @@ class MetricsClientTest extends BoltTestCase
         $this->initPostMetrics();
 
         $this->currentMock->method('getFilePath')
-            ->will($this->returnValue($root->url() . '/test/valid.json'));
+            ->willReturn($root->url() . '/test/valid.json');
 
         $this->currentMock->method('setClient')
-            ->will($this->returnValue($this->guzzleClient));
+            ->willReturn($this->guzzleClient);
 
         $this->configHelper->expects($this->once())
             ->method('shouldCaptureMetrics')
-            ->will($this->returnValue(true));
+            ->willReturn(true);
 
 
         $this->configHelper->expects($this->once())
             ->method('getApiKey')
-            ->will($this->returnValue("60c47bdb25b0b133840808ce5fd2879d6295c53d0265c70e311552fb2028b00b"));
+            ->willReturn("60c47bdb25b0b133840808ce5fd2879d6295c53d0265c70e311552fb2028b00b");
 
         $this->currentMock->method('waitForFile')
-            ->will($this->returnValue($workingFile));
+            ->willReturn($workingFile);
 
 
         $this->assertNull($this->currentMock->postMetrics());
@@ -797,13 +813,14 @@ class MetricsClientTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function flagOffPostMetrics()
     {
         $this->initPostMetrics();
 
         $this->configHelper->expects($this->once())
             ->method('shouldCaptureMetrics')
-            ->will($this->returnValue(false));
+            ->willReturn(false);
 
         $this->currentMock->expects($this->never())->method('getFilePath');
 
@@ -819,6 +836,7 @@ class MetricsClientTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function getFilePath()
     {
         $filePath = self::invokeInaccessibleMethod($this->currentMock, 'getFilePath');
@@ -828,6 +846,7 @@ class MetricsClientTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function loadFromCache_notCached()
     {
         $this->cache
@@ -847,6 +866,7 @@ class MetricsClientTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function loadFromCache_cached_decode()
     {
         $cachedValue = '{"key":"value"}';
@@ -868,6 +888,7 @@ class MetricsClientTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function loadFromCache_cached_noDecode()
     {
         $cachedValue = '{"key":"value"}';
@@ -889,14 +910,14 @@ class MetricsClientTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function processMetric()
     {
         $this->deciderMock->expects($this->once())->method('isMerchantMetricsEnabled')
             ->willReturn(true);
 
         $methods = ['processCountMetric', 'processLatencyMetric', 'postMetrics'];
-        $this->currentMock = $this->getMockBuilder(MetricsClient::class)
-            ->setMethods($methods)
+        $this->currentMock = $this->getMockBuilderWithMethods(MetricsClient::class, $methods)
             ->enableOriginalConstructor()
             ->setConstructorArgs(
                 [
@@ -927,14 +948,14 @@ class MetricsClientTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function processMetric_disabledFeature()
     {
         $this->deciderMock->expects($this->once())->method('isMerchantMetricsEnabled')
             ->willReturn(false);
 
         $methods = ['processCountMetric', 'processLatencyMetric', 'postMetrics'];
-        $this->currentMock = $this->getMockBuilder(MetricsClient::class)
-            ->setMethods($methods)
+        $this->currentMock = $this->getMockBuilderWithMethods(MetricsClient::class, $methods)
             ->enableOriginalConstructor()
             ->setConstructorArgs(
                 [
@@ -963,6 +984,7 @@ class MetricsClientTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function setClient()
     {
         $result = self::invokeInaccessibleMethod(
@@ -975,9 +997,10 @@ class MetricsClientTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function getCurrentTime()
     {
-        $this->currentMock = $this->getMockBuilder(MetricsClient::class)
+        $this->currentMock = $this->getMockBuilderWithMethods(MetricsClient::class, null)
             ->setConstructorArgs(
                 [
                     $this->context,
@@ -990,7 +1013,6 @@ class MetricsClientTest extends BoltTestCase
                     $this->deciderMock
                 ]
             )
-            ->enableProxyingToOriginalMethods()
             ->getMock();
 
         $time = $this->currentMock->getCurrentTime();
@@ -1000,8 +1022,7 @@ class MetricsClientTest extends BoltTestCase
     private function initWriteMetricToFile()
     {
         $methods = ['getFilePath', 'waitForFile', 'getCurrentTime'];
-        $this->currentMock = $this->getMockBuilder(MetricsClient::class)
-            ->setMethods($methods)
+        $this->currentMock = $this->getMockBuilderWithMethods(MetricsClient::class, $methods)
             ->enableOriginalConstructor()
             ->setConstructorArgs(
                 [
@@ -1021,8 +1042,7 @@ class MetricsClientTest extends BoltTestCase
     private function initProcessMetrics()
     {
         $methods = ['formatCountMetric', 'formatLatencyMetric', 'writeMetricToFile'];
-        $this->currentMock = $this->getMockBuilder(MetricsClient::class)
-            ->setMethods($methods)
+        $this->currentMock = $this->getMockBuilderWithMethods(MetricsClient::class, $methods)
             ->enableOriginalConstructor()
             ->setConstructorArgs(
                 [
@@ -1042,8 +1062,7 @@ class MetricsClientTest extends BoltTestCase
     private function initPostMetrics()
     {
         $methods = ['getFilePath', 'waitForFile', 'unlockFile', 'setClient', 'loadFromCache'];
-        $this->currentMock = $this->getMockBuilder(MetricsClient::class)
-            ->setMethods($methods)
+        $this->currentMock = $this->getMockBuilderWithMethods(MetricsClient::class, $methods)
             ->enableOriginalConstructor()
             ->setConstructorArgs(
                 [
@@ -1077,7 +1096,7 @@ class MetricsClientTest extends BoltTestCase
         }
 
         $method = new \ReflectionMethod($class, $method);
-        $method->setAccessible(true);
+        TestHelper::makeAccessible($method);
 
         return $method->invokeArgs($object, $args);
     }

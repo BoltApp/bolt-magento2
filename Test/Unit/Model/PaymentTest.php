@@ -11,7 +11,7 @@
  *
  * @category   Bolt
  * @package    Bolt_Boltpay
- * @copyright  Copyright (c) 2017-2024 Bolt Financial, Inc (https://www.bolt.com)
+ * @copyright  Copyright (c) 2017-2024 Bolt Financial, Inc (https://www.boltapp.com)
  * @license    http://opensource.org/licenses/osl-3.0.php  Open Software License (OSL 3.0)
  */
 
@@ -51,6 +51,9 @@ use \Magento\Sales\Model\Order\Payment\Transaction;
 use Magento\Sales\Model\Order\Invoice;
 use Magento\Sales\Model\ResourceModel\Order\Collection;
 use Magento\Framework\Event\Manager;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Test;
+use Bolt\Boltpay\Test\Unit\TestHelper;
 
 /**
  * Class PaymentTest
@@ -183,6 +186,7 @@ class PaymentTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function canReviewPayment()
     {
         $this->paymentInfo->method('getAdditionalInformation')
@@ -195,6 +199,7 @@ class PaymentTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function cannotReviewPayment()
     {
         $this->paymentInfo->method('getAdditionalInformation')
@@ -207,6 +212,7 @@ class PaymentTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function cancel()
     {
         $this->mockApiResponse(
@@ -223,6 +229,8 @@ class PaymentTest extends BoltTestCase
      * @param $responseStatus
      * @throws \Exception
      */
+    #[Test]
+    #[DataProvider('provider_voidPayment_success')]
     public function voidPayment_success($responseStatus)
     {
         $this->mockApiResponse(
@@ -234,7 +242,7 @@ class PaymentTest extends BoltTestCase
         $this->currentMock->void($this->paymentMock);
     }
 
-    public function provider_voidPayment_success()
+    public static function provider_voidPayment_success()
     {
         return [
             ['cancelled'],
@@ -245,6 +253,7 @@ class PaymentTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function voidPayment_skipHookNotification()
     {
         $this->mockApiResponse(
@@ -252,11 +261,11 @@ class PaymentTest extends BoltTestCase
             '{"status": "cancelled", "reference": "ABCD-1234-XXXX"}'
         );
         $this->apiHelper->expects($this->once())->method('buildRequest')
-            ->will($this->returnCallback(
+            ->willReturnCallback(
                 function ($data) {
                     $this->assertTrue($data->getApiData()['skip_hook_notification']);
                 }
-            ));
+            );
         $this->orderHelper->expects($this->once())->method('updateOrderPayment');
 
         $this->currentMock->void($this->paymentMock);
@@ -265,6 +274,7 @@ class PaymentTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function voidPayment_throwExceptionWhenBoltRespondWithError()
     {
         $this->expectException(LocalizedException::class);
@@ -281,13 +291,14 @@ class PaymentTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function voidPayment_noTransaction()
     {
         $this->expectException(LocalizedException::class);
         $this->expectExceptionMessage('Please wait while transaction gets updated from Bolt.');
 
-        $paymentInfoMock =  $this->getMockBuilder(InfoInterface::class)->setMethods(['getId', 'getOrder', 'getCcTransId'])
-            ->getMockForAbstractClass();
+        $paymentInfoMock =  $this->getMockBuilderWithMethods(InfoInterface::class, ['getId', 'getOrder', 'getCcTransId'])
+            ->getMock();
         $paymentInfoMock->method('getAdditionalInformation')->with('real_transaction_id')
             ->willReturn(null);
 
@@ -298,6 +309,7 @@ class PaymentTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function voidPayment_noReponse()
     {
         $this->expectException(LocalizedException::class);
@@ -311,6 +323,7 @@ class PaymentTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function capturePayment_success()
     {
         $this->orderMock->method('getOrderCurrencyCode')->willReturn('USD');
@@ -320,12 +333,12 @@ class PaymentTest extends BoltTestCase
         );
         $this->orderHelper->expects($this->once())->method('updateOrderPayment');
         $this->apiHelper->expects($this->once())->method('buildRequest')
-                        ->will($this->returnCallback(
+                        ->willReturnCallback(
                             function ($data) {
                                 $this->assertEquals("USD", $data->getApiData()['currency']);
                                 $this->assertEquals("10000", $data->getApiData()['amount']);
                             }
-                        ));
+                        );
 
         $this->currentMock->capture($this->paymentMock, 100);
     }
@@ -338,21 +351,22 @@ class PaymentTest extends BoltTestCase
      *
      * @dataProvider provider_capture_withAmountsLessThanOneCent_doesNotCallBoltApi
      */
+    #[Test]
+    #[DataProvider('provider_capture_withAmountsLessThanOneCent_doesNotCallBoltApi')]
     public function capture_withAmountsLessThanOneCent_doesNotCallBoltApi($amount)
     {
         $this->orderMock->expects($this->once())->method('getOrderCurrencyCode')->willReturn('USD');
         $this->orderMock->expects($this->once())->method("getStoreCurrencyCode")->willReturn("USD");
         $this->apiHelper->expects($this->never())->method('buildRequest');
         $this->apiHelper->expects($this->never())->method('sendRequest');
-        $paymentMock = $this->getMockBuilder(InfoInterface::class)
-            ->setMethods(['getOrder', 'getCcTransId'])
-            ->getMockForAbstractClass();
+        $paymentMock = $this->getMockBuilderWithMethods(InfoInterface::class, ['getOrder', 'getCcTransId'])
+            ->getMock();
         $paymentMock->expects($this->once())->method('getOrder')->willReturn($this->orderMock);
 
         $this->currentMock->capture($paymentMock, $amount);
     }
 
-    public function provider_capture_withAmountsLessThanOneCent_doesNotCallBoltApi()
+    public static function provider_capture_withAmountsLessThanOneCent_doesNotCallBoltApi()
     {
         return [
             ['amount' => 0],
@@ -365,6 +379,7 @@ class PaymentTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function capturePayment_withDifferentCurrency_success()
     {
         $this->orderMock->method("getOrderCurrencyCode")->willReturn("CAD");
@@ -379,12 +394,12 @@ class PaymentTest extends BoltTestCase
         );
         $this->orderHelper->expects($this->once())->method('updateOrderPayment');
         $this->apiHelper->expects($this->once())->method('buildRequest')
-                        ->will($this->returnCallback(
+                        ->willReturnCallback(
                             function ($data) {
                                 $this->assertEquals("CAD", $data->getApiData()['currency']);
                                 $this->assertEquals("12345", $data->getApiData()['amount']);
                             }
-                        ));
+                        );
 
         $this->currentMock->capture($this->paymentMock, 100);
     }
@@ -392,6 +407,7 @@ class PaymentTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function capturePayment_skipHookNotification()
     {
         $this->orderMock->method('getOrderCurrencyCode')->willReturn('USD');
@@ -401,11 +417,11 @@ class PaymentTest extends BoltTestCase
         );
 
         $this->apiHelper->expects($this->once())->method('buildRequest')
-            ->will($this->returnCallback(
+            ->willReturnCallback(
                 function ($data) {
                     $this->assertTrue($data->getApiData()['skip_hook_notification']);
                 }
-            ));
+            );
         $this->currentMock->capture($this->paymentMock, 100);
     }
 
@@ -413,6 +429,7 @@ class PaymentTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function capturePayment_success_multicapture()
     {
         $this->orderMock->method('getOrderCurrencyCode')->willReturn('USD');
@@ -429,6 +446,7 @@ class PaymentTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function capturePayment_throwExceptionWhenBoltRespondWithError()
     {
         $this->orderMock->method('getOrderCurrencyCode')->willReturn('USD');
@@ -446,6 +464,7 @@ class PaymentTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function capturePayment_invalidAmount()
     {
         $this->orderMock->method('getOrderCurrencyCode')->willReturn('USD');
@@ -457,6 +476,7 @@ class PaymentTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function capturePayment_noTransactionId()
     {
         $this->orderMock->method('getOrderCurrencyCode')->willReturn('USD');
@@ -464,8 +484,8 @@ class PaymentTest extends BoltTestCase
         $this->expectException(LocalizedException::class);
         $this->expectExceptionMessage('Please wait while transaction gets updated from Bolt.');
 
-        $paymentInfoMock =  $this->getMockBuilder(InfoInterface::class)->setMethods(['getId', 'getOrder','getCcTransId'])
-            ->getMockForAbstractClass();
+        $paymentInfoMock =  $this->getMockBuilderWithMethods(InfoInterface::class, ['getId', 'getOrder','getCcTransId'])
+            ->getMock();
         $paymentInfoMock->method('getAdditionalInformation')->with('real_transaction_id')
             ->willReturn(null);
         $paymentInfoMock->expects($this->once())->method('getOrder')->willReturn($this->orderMock);
@@ -475,6 +495,7 @@ class PaymentTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function capturePayment_noResponse()
     {
         $this->orderMock->method('getOrderCurrencyCode')->willReturn('USD');
@@ -489,6 +510,7 @@ class PaymentTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function refundPayment_success()
     {
         $this->orderMock->method('getOrderCurrencyCode')->willReturn('USD');
@@ -504,6 +526,7 @@ class PaymentTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function refundPayment_transactionInProgress_Success()
     {
         $this->orderMock->method('getOrderCurrencyCode')->willReturn('USD');
@@ -519,12 +542,13 @@ class PaymentTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function refundPayment_mustRoundingAmountBeforeCallingRefundApi()
     {
         $orderMock = $this->getMockBuilder(Order::class)->disableOriginalConstructor()->getMock();
         $orderMock->method('getId')->willReturn('order-123');
         $orderMock->method('getStoreCurrencyCode')->willReturn('USD');
-        $paymentMock = $this->getMockBuilder(InfoInterface::class)->setMethods(['getId', 'getOrder', 'getCreditMemo', 'getCcTransId' ])->getMockForAbstractClass();
+        $paymentMock = $this->getMockBuilderWithMethods(InfoInterface::class, ['getId', 'getOrder', 'getCreditMemo', 'getCcTransId' ])->getMock();
         $paymentMock->method('getId')->willReturn('payment-1');
         $paymentMock->method('getAdditionalInformation')->with('real_transaction_id')->willReturn('ABCD-1234-XXXX');
         $creditMemoMock = $this->createMock(Order\Creditmemo::class);
@@ -544,11 +568,11 @@ class PaymentTest extends BoltTestCase
         ///////////////////////////////////////////////////////////////////////////////////
         ///  Test rounding amount before sending API. The amount will be rounded to 9999
         $this->apiHelper->expects($this->once())->method('buildRequest')
-            ->will($this->returnCallback(
+            ->willReturnCallback(
                 function ($data) {
                     $this->assertEquals(9999, $data->getApiData()['amount']);
                 }
-            ));
+            );
         //////////////////////////////////////////////////////////////////////////////////
 
         $this->orderHelper->expects($this->once())->method('updateOrderPayment');
@@ -559,6 +583,7 @@ class PaymentTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function refundPayment_skipHookNotification()
     {
         $this->orderMock->method('getOrderCurrencyCode')->willReturn('USD');
@@ -568,11 +593,11 @@ class PaymentTest extends BoltTestCase
         );
 
         $this->apiHelper->expects($this->once())->method('buildRequest')
-            ->will($this->returnCallback(
+            ->willReturnCallback(
                 function ($data) {
                     $this->assertTrue($data->getApiData()['skip_hook_notification']);
                 }
-            ));
+            );
 
         $this->currentMock->refund($this->paymentMock, 100);
     }
@@ -580,6 +605,7 @@ class PaymentTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function refundPayment_withDifferentCurrency_success()
     {
         $this->orderMock->method('getOrderCurrencyCode')->willReturn('CAD');
@@ -589,12 +615,12 @@ class PaymentTest extends BoltTestCase
         );
         $this->orderHelper->expects($this->once())->method('updateOrderPayment');
         $this->apiHelper->expects($this->once())->method('buildRequest')
-                        ->will($this->returnCallback(
+                        ->willReturnCallback(
                             function ($data) {
                                 $this->assertEquals("CAD", $data->getApiData()['currency']);
                                 $this->assertEquals("20000", $data->getApiData()['amount']);
                             }
-                        ));
+                        );
 
         $this->currentMock->refund($this->paymentMock, 100);
     }
@@ -602,6 +628,7 @@ class PaymentTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function refundPayment_throwExceptionWhenBoltRespondWithError()
     {
         $this->orderMock->method('getOrderCurrencyCode')->willReturn('USD');
@@ -619,6 +646,7 @@ class PaymentTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function refundPayment_invalidAmount()
     {
         $this->orderMock->method('getOrderCurrencyCode')->willReturn('USD');
@@ -639,14 +667,15 @@ class PaymentTest extends BoltTestCase
      *
      * @throws \Exception
      */
+    #[Test]
+    #[DataProvider('refund_withAmountsLessThanOneCentProvider')]
     public function refund_withAmountsLessThanOneCent_refundsWithoutCallingTheBoltApi($amount)
     {
         $this->orderMock->expects($this->once())->method('getOrderCurrencyCode')->willReturn('USD');
         $this->apiHelper->expects($this->never())->method('buildRequest');
         $this->apiHelper->expects($this->never())->method('sendRequest');
-        $paymentMock = $this->getMockBuilder(InfoInterface::class)
-            ->setMethods(['getOrder', 'getCreditMemo' ])
-            ->getMockForAbstractClass();
+        $paymentMock = $this->getMockBuilderWithMethods(InfoInterface::class, ['getOrder', 'getCreditMemo' ])
+            ->getMock();
         $paymentMock->expects($this->once())->method('getOrder')->willReturn($this->orderMock);
         $creditMemoMock = $this->createMock(Order\Creditmemo::class);
         $paymentMock->expects($this->once())->method('getCreditMemo')->willReturn($creditMemoMock);
@@ -659,7 +688,7 @@ class PaymentTest extends BoltTestCase
      *
      * @return array containing zero or negative values for which to avoid calling Bolt API refund
      */
-    public function refund_withAmountsLessThanOneCentProvider()
+    public static function refund_withAmountsLessThanOneCentProvider()
     {
         return [
             ['amount' => 0.004],
@@ -672,15 +701,15 @@ class PaymentTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function refundPayment_noTransactionId()
     {
         $this->orderMock->method('getOrderCurrencyCode')->willReturn('USD');
         $this->expectException(LocalizedException::class);
         $this->expectExceptionMessage('Please wait while transaction gets updated from Bolt.');
 
-        $paymentInfoMock =  $this->getMockBuilder(InfoInterface::class)
-            ->setMethods(['getId', 'getOrder', 'getCreditMemo', 'getCcTransId'])
-            ->getMockForAbstractClass();
+        $paymentInfoMock =  $this->getMockBuilderWithMethods(InfoInterface::class, ['getId', 'getOrder', 'getCreditMemo', 'getCcTransId'])
+            ->getMock();
         $paymentInfoMock->method('getAdditionalInformation')->with('real_transaction_id')
             ->willReturn(null);
         $paymentInfoMock->method('getOrder')->willReturn($this->orderMock);
@@ -691,6 +720,7 @@ class PaymentTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function refundPayment_noResponse()
     {
         $this->orderMock->method('getOrderCurrencyCode')->willReturn('USD');
@@ -706,6 +736,7 @@ class PaymentTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function validate()
     {
         $this->assertEquals(
@@ -717,6 +748,7 @@ class PaymentTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function isAvailable_hasProductRestrictions()
     {
         $quoteMock = $this->createMock(Quote::class);
@@ -729,6 +761,7 @@ class PaymentTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function isAvailable_noProductRestrictions()
     {
         $quoteMock = $this->createMock(Quote::class);
@@ -741,6 +774,7 @@ class PaymentTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function isAvailable_notActive()
     {
         global $boltPaymentTestActive;
@@ -755,6 +789,7 @@ class PaymentTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function getTitle_parent()
     {
         $this->scopeConfig->expects($this->once())->method('getValue')
@@ -770,6 +805,7 @@ class PaymentTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function getTitle_adminhtml_noStore()
     {
         $this->setObjectProtectedProperty($this->currentMock, 'areaCode', AppArea::AREA_ADMINHTML);
@@ -782,6 +818,7 @@ class PaymentTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function getTitle_adminhtml_storeFromData()
     {
         $this->setObjectProtectedProperty($this->currentMock, 'areaCode', AppArea::AREA_ADMINHTML);
@@ -795,6 +832,7 @@ class PaymentTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function getTitle_adminhtml_storeFromRegistry()
     {
         $this->setObjectProtectedProperty($this->currentMock, 'areaCode', AppArea::AREA_ADMINHTML);
@@ -809,6 +847,7 @@ class PaymentTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function acceptPayment_success()
     {
         $this->mockApiResponse(
@@ -823,6 +862,7 @@ class PaymentTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function acceptPayment_throwExceptionWhenBoltRespondWithError()
     {
         $this->mockApiResponse(
@@ -835,10 +875,11 @@ class PaymentTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function reviewPayment_noTransaction()
     {
-        $paymentInfoMock =  $this->getMockBuilder(InfoInterface::class)->setMethods(['getId', 'getOrder', 'getCcTransId'])
-            ->getMockForAbstractClass();
+        $paymentInfoMock =  $this->getMockBuilderWithMethods(InfoInterface::class, ['getId', 'getOrder', 'getCcTransId'])
+            ->getMock();
         $paymentInfoMock->method('getAdditionalInformation')->with('real_transaction_id')
             ->willReturn(null);
         $this->bugsnag->expects($this->once())->method('notifyException')
@@ -850,6 +891,7 @@ class PaymentTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function reviewPayment_noReference()
     {
         $this->mockApiResponse("merchant/transactions/review", '{"reference": null}');
@@ -861,6 +903,7 @@ class PaymentTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function rejectPayment_success()
     {
         $this->mockApiResponse(
@@ -875,6 +918,7 @@ class PaymentTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function rejectPayment_throwExceptionWhenBoltRespondWithError()
     {
         $this->mockApiResponse(
@@ -888,6 +932,7 @@ class PaymentTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function fetchTransactionInfo_success()
     {
         $magentoTxnMock = $this->createMock(Transaction::class);
@@ -904,6 +949,7 @@ class PaymentTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function fetchTransactionInfo_exception()
     {
         $exception = new \Magento\Framework\Exception\InputException(__('Identifying Fields required'));
@@ -943,17 +989,14 @@ class PaymentTest extends BoltTestCase
         $this->bugsnag = $this->createMock(Bugsnag::class);
         $this->metricsClient = $this->createMock(MetricsClient::class);
         $this->cartHelper = $this->createMock(CartHelper::class);
-        $this->transactionRepository = $this->getMockBuilder(TransactionRepository::class)
+        $this->transactionRepository = $this->getMockBuilderWithMethods(TransactionRepository::class, ['getByTransactionId'])
             ->disableOriginalConstructor()
-            ->setMethods(['getByTransactionId'])
             ->getMock();
-        $this->authSession = $this->getMockBuilder(Session::class)
+        $this->authSession = $this->getMockBuilderWithMethods(Session::class, ['getUser'])
             ->disableOriginalConstructor()
-            ->setMethods(['getUser'])
             ->getMock();
-        $this->paymentInfo = $this->getMockBuilder(InfoInterface::class)
-            ->setMethods(['getCcStatusDescription'])
-            ->getMockForAbstractClass();
+        $this->paymentInfo = $this->getMockBuilderWithMethods(InfoInterface::class, ['getCcStatusDescription'])
+            ->getMock();
 
         $this->dataObjectFactory = $this->createMock(DataObjectFactory::class);
         $this->dataObjectFactory->method('create')->willReturn(new DataObject());
@@ -962,9 +1005,8 @@ class PaymentTest extends BoltTestCase
         $this->orderMock = $this->getMockBuilder(Order::class)->disableOriginalConstructor()->getMock();
         $this->orderMock->method('getId')->willReturn('order-123');
         $this->orderMock->method('getStoreCurrencyCode')->willReturn('USD');
-        $this->paymentMock = $this->getMockBuilder(InfoInterface::class)
-            ->setMethods(['getId', 'getOrder', 'getCreditMemo', 'getCcTransId' ])
-            ->getMockForAbstractClass();
+        $this->paymentMock = $this->getMockBuilderWithMethods(InfoInterface::class, ['getId', 'getOrder', 'getCreditMemo', 'getCcTransId' ])
+            ->getMock();
         $this->paymentMock->method('getId')->willReturn('payment-1');
         $this->paymentMock->method('getAdditionalInformation')
             ->with('real_transaction_id')
@@ -980,8 +1022,7 @@ class PaymentTest extends BoltTestCase
      */
     protected function initCurrentMock()
     {
-        $this->currentMock = $this->getMockBuilder(BoltPayment::class)
-                                  ->setMethods(['getInfoInstance', 'isActive'])
+        $this->currentMock = $this->getMockBuilderWithMethods(BoltPayment::class, ['getInfoInstance', 'isActive'])
                                   ->setConstructorArgs([
                                     $this->context,
                                     $this->registry,
@@ -1006,10 +1047,10 @@ class PaymentTest extends BoltTestCase
                           ->willReturn($this->paymentInfo);
         
         $this->currentMock->method('isActive')
-                          ->will($this->returnCallback(function ($arg) {
+                          ->willReturnCallback(function ($arg) {
                               global $boltPaymentTestActive;
                               return $boltPaymentTestActive;
-                          }));
+                          });
 
         return $this->currentMock;
     }
@@ -1021,12 +1062,12 @@ class PaymentTest extends BoltTestCase
     private function mockApiResponse($path, $responseJSON)
     {
         $this->apiHelper->expects($this->once())->method('buildRequest')
-            ->will($this->returnCallback(
+            ->willReturnCallback(
                 function ($data) use ($path) {
                     $this->assertEquals($path, $data->getDynamicApiUrl());
                     return new Request();
                 }
-            ));
+            );
         $response = new Response();
         $response->setResponse(json_decode($responseJSON));
         $this->apiHelper->expects($this->once())->method('sendRequest')->willReturn($response);
@@ -1042,7 +1083,7 @@ class PaymentTest extends BoltTestCase
     {
         $reflection = new \ReflectionClass($object);
         $reflection_property = $reflection->getProperty($property);
-        $reflection_property->setAccessible(true);
+        TestHelper::makeAccessible($reflection_property);
         $reflection_property->setValue($object, $value);
     }
 }

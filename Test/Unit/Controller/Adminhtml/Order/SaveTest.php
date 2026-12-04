@@ -11,7 +11,7 @@
  *
  * @category   Bolt
  * @package    Bolt_Boltpay
- * @copyright  Copyright (c) 2017-2023 Bolt Financial, Inc (https://www.bolt.com)
+ * @copyright  Copyright (c) 2017-2023 Bolt Financial, Inc (https://www.boltapp.com)
  * @license    http://opensource.org/licenses/osl-3.0.php  Open Software License (OSL 3.0)
  */
 
@@ -32,6 +32,7 @@ use Magento\Quote\Model\Quote;
 use Magento\Sales\Api\Data\OrderInterface;
 use Bolt\Boltpay\Test\Unit\BoltTestCase;
 use PHPUnit_Framework_MockObject_MockObject as MockObject;
+use PHPUnit\Framework\Attributes\Test;
 
 /**
  * Class ManagerTest
@@ -95,6 +96,7 @@ class SaveTest extends BoltTestCase
       *
       * @covers ::__construct
       */
+    #[Test]
     public function constructor_always_setsInternalProperties()
     {
         $instance = new Save(
@@ -118,6 +120,7 @@ class SaveTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function execute_HappyPath()
     {
         $map = [
@@ -127,14 +130,13 @@ class SaveTest extends BoltTestCase
 
         $expectedData = ['success_url' => self::URL];
 
-        $order = $this->getMockBuilder(OrderInterface::class)
-            ->setMethods([
+        $order = $this->getMockBuilderWithMethods(OrderInterface::class, [
                 'getId',
                 'getIncrementId',
                 'getStatus'
             ])
             ->disableOriginalConstructor()
-            ->getMockForAbstractClass();
+            ->getMock();
         $order->method('getId')->willReturn(self::ORDER_ID);
         $order->method('getIncrementId')->willReturn(self::INCREMENT_ID);
         $order->method('getStatus')->willreturn(self::ORDER_STATUS);
@@ -158,10 +160,9 @@ class SaveTest extends BoltTestCase
 
         $request = $this->createMock(RequestInterface::class);
         $request->method('getParam')
-            ->will($this->returnValueMap($map));
+            ->willReturnMap($map);
 
-        $checkout = $this->getMockBuilder(Session::class)
-            ->setMethods([
+        $checkout = $this->getMockBuilderWithMethods(Session::class, [
                 'setLastQuoteId',
                 'setLastSuccessQuoteId',
                 'clearHelperData',
@@ -181,8 +182,7 @@ class SaveTest extends BoltTestCase
         $checkout->expects($this->once())->method('setLastRealOrderId')->with(self::INCREMENT_ID)->willReturnSelf();
         $checkout->expects($this->once())->method('setLastOrderStatus')->with(self::ORDER_STATUS)->willReturnSelf();
 
-        $save = $this->getMockBuilder(Save::class)
-            ->setMethods([
+        $save = $this->getMockBuilderWithMethods(Save::class, [
                 'getRequest'
             ])
             ->setConstructorArgs([
@@ -204,6 +204,7 @@ class SaveTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function execute_Exception()
     {
         $expectedData = [
@@ -221,8 +222,7 @@ class SaveTest extends BoltTestCase
 
         $this->bugsnag->expects($this->once())->method('notifyException')->with($exception);
 
-        $save = $this->getMockBuilder(Save::class)
-            ->setMethods(['getRequest'])
+        $save = $this->getMockBuilderWithMethods(Save::class, ['getRequest'])
             ->setConstructorArgs([
                 $this->context,
                 $this->resultJsonFactory,

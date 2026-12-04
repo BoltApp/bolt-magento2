@@ -11,7 +11,7 @@
  *
  * @category   Bolt
  * @package    Bolt_Boltpay
- * @copyright  Copyright (c) 2017-2023 Bolt Financial, Inc (https://www.bolt.com)
+ * @copyright  Copyright (c) 2017-2023 Bolt Financial, Inc (https://www.boltapp.com)
  * @license    http://opensource.org/licenses/osl-3.0.php  Open Software License (OSL 3.0)
  */
 
@@ -45,6 +45,7 @@ use Magento\Framework\View\Result\LayoutFactory as ResultLayoutFactory;
 use Magento\Framework\View\Result\PageFactory;
 use Magento\Backend\Model\View\Result\ForwardFactory;
 use Magento\Framework\Controller\Result\JsonFactory;
+use PHPUnit\Framework\Attributes\Test;
 
 class CreditCardTest extends BoltTestCase
 {
@@ -207,7 +208,7 @@ class CreditCardTest extends BoltTestCase
         $this->resultJsonFactoryMock = $this->createMock(JsonFactory::class);
 
 
-        $this->currentMock = $this->getMockBuilder(CreditCard::class)
+        $this->currentMock = $this->getMockBuilderWithMethods(CreditCard::class, ['initCurrentCustomer'])
             ->setConstructorArgs([
                 $this->contextMock,
                 $this->coreRegistryMock,
@@ -235,7 +236,6 @@ class CreditCardTest extends BoltTestCase
                 $this->resultForwardFactoryMock,
                 $this->resultJsonFactoryMock,
             ])
-            ->setMethods(['initCurrentCustomer'])
             ->getMock();
     }
 
@@ -243,6 +243,7 @@ class CreditCardTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function execute()
     {
         $this->currentMock->expects(self::once())->method('initCurrentCustomer')->willReturnSelf();

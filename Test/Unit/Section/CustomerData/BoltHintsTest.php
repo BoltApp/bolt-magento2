@@ -12,7 +12,7 @@
  * @category   Bolt
  * @package    Bolt_Boltpay
  *
- * @copyright  Copyright (c) 2024 Bolt Financial, Inc (https://www.bolt.com)
+ * @copyright  Copyright (c) 2024 Bolt Financial, Inc (https://www.boltapp.com)
  * @license    http://opensource.org/licenses/osl-3.0.php  Open Software License (OSL 3.0)
  */
 
@@ -27,6 +27,7 @@ use Bolt\Boltpay\Test\Unit\TestUtils;
 use Magento\TestFramework\Helper\Bootstrap;
 use Magento\Store\Model\ScopeInterface;
 use Magento\Store\Model\StoreManagerInterface;
+use PHPUnit\Framework\Attributes\Test;
 
 /**
  * Class BoltHintsTest
@@ -61,13 +62,14 @@ class BoltHintsTest extends BoltTestCase
         $this->boltHints = $this->objectManager->create(BoltHints::class);
         $store = $this->objectManager->get(StoreManagerInterface::class);
         $this->storeId = $store->getStore()->getId();
-        $this->cartHelper = $this->createPartialMock(CartHelper::class, ['getHints']);
+        $this->cartHelper = $this->createPartialMockWithMethods(CartHelper::class, ['getHints']);
     }
 
     /**
      * @test
      * @covers ::getSectionData
      */
+    #[Test]
     public function getSectionData_returnEmptyIfPPCdisabled()
     {
         $result = $this->boltHints->getSectionData();
@@ -78,6 +80,7 @@ class BoltHintsTest extends BoltTestCase
      * @test
      * @covers ::getSectionData
      */
+    #[Test]
     public function getSectionData_returnHints()
     {
         $this->cartHelper->expects($this->once())->method('getHints')->with(null, 'product')->willReturn('testHints');
@@ -108,6 +111,7 @@ class BoltHintsTest extends BoltTestCase
      * @test
      * @covers ::getSectionData
      */
+    #[Test]
     public function getSectionData_returnEmptyArray()
     {
         $configData = [

@@ -11,7 +11,7 @@
  *
  * @category   Bolt
  * @package    Bolt_Boltpay
- * @copyright  Copyright (c) 2024 Bolt Financial, Inc (https://www.bolt.com)
+ * @copyright  Copyright (c) 2024 Bolt Financial, Inc (https://www.boltapp.com)
  * @license    http://opensource.org/licenses/osl-3.0.php  Open Software License (OSL 3.0)
  */
 
@@ -23,6 +23,7 @@ use Bolt\Boltpay\Model\Payment as BoltPayment;
 use Magento\Sales\Model\Order;
 use Bolt\Boltpay\Test\Unit\BoltTestCase;
 use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\Attributes\Test;
 
 /**
  * Class InfoTest
@@ -38,7 +39,7 @@ class InfoTest extends BoltTestCase
 
     protected function setUpInternal()
     {
-        $this->mock = $this->createPartialMock(
+        $this->mock = $this->createPartialMockWithMethods(
             Info::class,
             [
                 'getArea',
@@ -58,6 +59,7 @@ class InfoTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function prepareSpecificInformationCreditCard()
     {
         $this->mock->expects(self::once())->method('getInfo')->willReturnSelf();
@@ -77,6 +79,7 @@ class InfoTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function prepareSpecificInformationPaypal()
     {
         $this->mock->expects(self::once())->method('getInfo')->willReturnSelf();
@@ -93,17 +96,18 @@ class InfoTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function displayPaymentMethodTitleCreditCard()
     {
         $this->mock->expects(self::once())->method('getInfo')->willReturnSelf();
         $this->mock->expects(self::once())->method('getAdditionalInformation')->willReturn('vantiv');
-        $paymentMock = $this->createPartialMock(
+        $paymentMock = $this->createPartialMockWithMethods(
             BoltPayment::class,
             [
                 'getConfigData',
             ]
         );
-        $orderMock = $this->createPartialMock(
+        $orderMock = $this->createPartialMockWithMethods(
             Order::class,
             [
                 'getStoreId',
@@ -123,6 +127,7 @@ class InfoTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function displayPaymentMethodTitlePayPal()
     {
         $this->mock->expects(self::once())->method('getInfo')->willReturnSelf();
@@ -137,6 +142,7 @@ class InfoTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function displayPaymentMethodTitleApplePay()
     {
         $this->mock->expects(self::once())->method('getInfo')->willReturnSelf();
@@ -154,6 +160,7 @@ class InfoTest extends BoltTestCase
      *
      * @covers ::toPdf
      */
+    #[Test]
     public function toPdf_always_setsTemplateAndRendersHTML()
     {
         $testHTML = <<<'HTML'

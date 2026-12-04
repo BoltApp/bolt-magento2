@@ -11,7 +11,7 @@
  *
  * @category   Bolt
  * @package    Bolt_Boltpay
- * @copyright  Copyright (c) 2017-2023 Bolt Financial, Inc (https://www.bolt.com)
+ * @copyright  Copyright (c) 2017-2023 Bolt Financial, Inc (https://www.boltapp.com)
  * @license    http://opensource.org/licenses/osl-3.0.php  Open Software License (OSL 3.0)
  */
 
@@ -29,6 +29,7 @@ use Magento\Framework\App\RequestInterface;
 use Magento\Quote\Model\Quote;
 use Bolt\Boltpay\Test\Unit\BoltTestCase;
 use PHPUnit_Framework_MockObject_MockObject as MockObject;
+use PHPUnit\Framework\Attributes\Test;
 
 /**
  * Class PrefetchTest
@@ -106,8 +107,7 @@ class PrefetchTest extends BoltTestCase
 
     private function initCurrentMock()
     {
-        $this->currentMock = $this->getMockBuilder(Prefetch::class)
-            ->setMethods(null)
+        $this->currentMock = $this->getMockBuilderWithMethods(Prefetch::class, null)
             ->setConstructorArgs([
                 $this->context,
                 $this->shippingMethods,
@@ -128,6 +128,7 @@ class PrefetchTest extends BoltTestCase
      *
      * @covers ::__construct
      */
+    #[Test]
     public function constructor_always_setsInternalProperties()
     {
         $instance = new Prefetch(
@@ -149,13 +150,13 @@ class PrefetchTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function execute_PrefetchFalse()
     {
         $this->configHelper->method('getPrefetchShipping')
             ->willReturn(false);
 
-        $prefetch = $this->getMockBuilder(Prefetch::class)
-            ->setMethods(['getRequest'])
+        $prefetch = $this->getMockBuilderWithMethods(Prefetch::class, ['getRequest'])
             ->setConstructorArgs([
                 $this->context,
                 $this->shippingMethods,
@@ -175,6 +176,7 @@ class PrefetchTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function execute_noQuote()
     {
         $this->configHelper->method('getPrefetchShipping')
@@ -193,8 +195,7 @@ class PrefetchTest extends BoltTestCase
         $request->method('getParam')
             ->willReturn(self::QUOTE_ID);
 
-        $prefetch = $this->getMockBuilder(Prefetch::class)
-            ->setMethods(['getRequest'])
+        $prefetch = $this->getMockBuilderWithMethods(Prefetch::class, ['getRequest'])
             ->setConstructorArgs([
                 $this->context,
                 $this->shippingMethods,
@@ -214,6 +215,7 @@ class PrefetchTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function execute_noGeoLocation()
     {
         $expected = [
@@ -240,10 +242,9 @@ class PrefetchTest extends BoltTestCase
         $this->configHelper->method('getPrefetchShipping')->willReturn(true);
 
         $this->cartHelper->method('getQuoteById')->willReturn($quote);
-        $request->method('getParam')->will($this->returnValueMap($map));
+        $request->method('getParam')->willReturnMap($map);
 
-        $prefetch = $this->getMockBuilder(Prefetch::class)
-            ->setMethods(['getRequest'])
+        $prefetch = $this->getMockBuilderWithMethods(Prefetch::class, ['getRequest'])
             ->setConstructorArgs([
                 $this->context,
                 $shippingMethods,
@@ -262,6 +263,7 @@ class PrefetchTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function execute_geoLocation()
     {
         $expected = [
@@ -293,8 +295,7 @@ class PrefetchTest extends BoltTestCase
             ->method('shippingEstimation')
             ->with($this->equalTo($quote), $this->equalTo($expected));
 
-        $prefetch = $this->getMockBuilder(Prefetch::class)
-            ->setMethods(['getRequest'])
+        $prefetch = $this->getMockBuilderWithMethods(Prefetch::class, ['getRequest'])
             ->setConstructorArgs([
                 $this->context,
                 $this->shippingMethods,
@@ -313,6 +314,7 @@ class PrefetchTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function execute_geoLocationMissingElements()
     {
         $expected = [
@@ -342,8 +344,7 @@ class PrefetchTest extends BoltTestCase
             ->method('shippingEstimation')
             ->with($this->equalTo($quote), $this->equalTo($expected));
 
-        $prefetch = $this->getMockBuilder(Prefetch::class)
-            ->setMethods(['getRequest'])
+        $prefetch = $this->getMockBuilderWithMethods(Prefetch::class, ['getRequest'])
             ->setConstructorArgs([
                 $this->context,
                 $this->shippingMethods,
@@ -362,6 +363,7 @@ class PrefetchTest extends BoltTestCase
     /**
      * @test
      */
+    #[Test]
     public function execute_storedShippingAddress()
     {
         $expected = [
@@ -383,7 +385,7 @@ class PrefetchTest extends BoltTestCase
         $shippingAddress->method('getPostcode')->willReturn(self::POSTAL_CODE);
         $shippingAddress->method('getRegion')->willReturn(self::REGION);
         $shippingAddress->method('getCity')->willReturn(self::CITY);
-        $shippingAddress->method('getStreetLine')->will($this->returnValueMap($addressLineMap));
+        $shippingAddress->method('getStreetLine')->willReturnMap($addressLineMap);
 
         $request = $this->createMock(RequestInterface::class);
         $request->method('getParam')->willReturn(null);
@@ -398,8 +400,7 @@ class PrefetchTest extends BoltTestCase
             ->method('shippingEstimation')
             ->with($this->equalTo($quote), $this->equalTo($expected));
 
-        $prefetch = $this->getMockBuilder(Prefetch::class)
-            ->setMethods(['getRequest'])
+        $prefetch = $this->getMockBuilderWithMethods(Prefetch::class, ['getRequest'])
             ->setConstructorArgs([
                 $this->context,
                 $this->shippingMethods,
