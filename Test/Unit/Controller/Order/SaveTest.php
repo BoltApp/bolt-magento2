@@ -274,6 +274,84 @@ class SaveTest extends BoltTestCase
         $save->execute();
     }
 
+    /**
+     * @test
+     * that a posted reference reaches the order lookup
+     */
+    #[Test]
+    public function execute_referenceInPostRequest_isLookedUp()
+    {
+        $request = $this->createMock(\Magento\Framework\App\Request\Http::class);
+        $request->method('getParam')->willReturn(self::REFERENCE);
+        $request->method('isPost')->willReturn(true);
+
+        $this->orderHelper->expects($this->once())->method('saveUpdateOrder')->with(self::REFERENCE)
+            ->willThrowException(new \Exception(self::EXCEPTION_MESSAGE));
+
+        $json = $this->getMockBuilder(Json::class)
+            ->disableOriginalConstructor()
+            ->getMock();
+        $jsonFactory = $this->getMockBuilder(ResultJsonFactory::class)
+            ->disableOriginalConstructor()
+            ->getMock();
+        $jsonFactory->method('create')->willReturn($json);
+
+        $save = $this->getMockBuilderWithMethods(Save::class, ['getRequest'])
+            ->setConstructorArgs([
+                $this->context,
+                $jsonFactory,
+                $this->checkoutSession,
+                $this->orderHelper,
+                $this->configHelper,
+                $this->bugsnagMock,
+                $this->dataObjectFactory
+            ])
+            ->getMock();
+
+        $save->method('getRequest')->willReturn($request);
+
+        $save->execute();
+    }
+
+    /**
+     * @test
+     * that a reference arriving in a GET request is refused before any order is looked up
+     */
+    #[Test]
+    public function execute_referenceInGetRequest_isRefused()
+    {
+        $request = $this->createMock(\Magento\Framework\App\Request\Http::class);
+        $request->method('getParam')->willReturn(self::REFERENCE);
+        $request->method('isPost')->willReturn(false);
+
+        $this->orderHelper->expects($this->never())->method('saveUpdateOrder');
+
+        $json = $this->getMockBuilder(Json::class)
+            ->disableOriginalConstructor()
+            ->getMock();
+        $json->expects($this->once())->method('setHttpResponseCode')->with(422);
+        $jsonFactory = $this->getMockBuilder(ResultJsonFactory::class)
+            ->disableOriginalConstructor()
+            ->getMock();
+        $jsonFactory->method('create')->willReturn($json);
+
+        $save = $this->getMockBuilderWithMethods(Save::class, ['getRequest'])
+            ->setConstructorArgs([
+                $this->context,
+                $jsonFactory,
+                $this->checkoutSession,
+                $this->orderHelper,
+                $this->configHelper,
+                $this->bugsnagMock,
+                $this->dataObjectFactory
+            ])
+            ->getMock();
+
+        $save->method('getRequest')->willReturn($request);
+
+        $save->execute();
+    }
+
     protected function initRequiredMocks()
     {
         $this->orderHelper = $this->createMock(OrderHelper::class);
