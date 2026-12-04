@@ -188,7 +188,7 @@
     <route url="/V1/bolt/boltpay/cart/:cartId/route" method="POST">
         <service class="Bolt\Boltpay\Api\RouteInsuranceManagementInterface" method="execute"/>
         <resources>
-            <resource ref="anonymous" />
+            <resource ref="Magento_Cart::manage" />
         </resources>
     </route>
     <!-- Call order->place() method in order to trigger before & after place events -->
