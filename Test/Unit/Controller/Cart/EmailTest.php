@@ -92,6 +92,44 @@ class EmailTest extends BoltTestCase
         $this->email = (new ObjectManager($this))->getObject(Email::class);
     }
 
+    protected function tearDownInternal()
+    {
+        if (class_exists('\Magento\TestFramework\Helper\Bootstrap')) {
+            // the request is shared with the rest of the suite
+            Bootstrap::getObjectManager()->get(RequestInterface::class)->setMethod('GET');
+        }
+    }
+
+    /**
+     * @test
+     * that an email arriving in a GET request is not saved to the cart
+     */
+    #[Test]
+    public function execute_emailInGetRequest_isNotSaved()
+    {
+        $quote = TestUtils::createQuote();
+        $this->checkoutSession->setQuoteId($quote->getId());
+        /** @var $request RequestInterface */
+        $request = Bootstrap::getObjectManager()->get(RequestInterface::class);
+        $request->setParams(['email' => 'integration@bolt.com']);
+        $request->setMethod('GET');
+
+        $bugsnag = $this->createPartialMockWithMethods(Bugsnag::class, ['notifyException']);
+        $bugsnag->expects($this->once())->method('notifyException')
+            ->with($this->equalTo(new LocalizedException(__('No email received.'))));
+
+        TestHelper::setProperty($this->email, 'bugsnag', $bugsnag);
+        TestHelper::setInaccessibleProperty($this->email, '_request', $request);
+        TestHelper::setProperty($this->email, 'checkoutSession', $this->checkoutSession);
+        TestHelper::setProperty($this->email, 'cartHelper', Bootstrap::getObjectManager()->create(CartHelper::class));
+        $this->email->execute();
+
+        static::assertNotEquals(
+            'integration@bolt.com',
+            Bootstrap::getObjectManager()->create(Quote::class)->load($quote->getId())->getCustomerEmail()
+        );
+    }
+
     /**
      * @test
      */
@@ -151,6 +189,7 @@ class EmailTest extends BoltTestCase
         /** @var $request RequestInterface */
         $request = Bootstrap::getObjectManager()->get(RequestInterface::class);
         $request->setParams(['email' => $invalidEmail]);
+        $request->setMethod('POST');
 
         $exception = new LocalizedException(__('Invalid email: %1', $invalidEmail));
         $bugsnag = $this->createPartialMockWithMethods(Bugsnag::class,['notifyException']);
@@ -176,6 +215,7 @@ class EmailTest extends BoltTestCase
         /** @var $request RequestInterface */
         $request = Bootstrap::getObjectManager()->get(RequestInterface::class);
         $request->setParams(['email' => $validEmail]);
+        $request->setMethod('POST');
 
         $cartHelper = Bootstrap::getObjectManager()->create(CartHelper::class);
 
