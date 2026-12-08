@@ -5609,6 +5609,45 @@ ORDER
         static::assertEquals($expectedCartData, $currentMock->createCartByRequest($request));
     }
 
+    /**
+     * @test
+     * that createCartByRequest binds the product page quote to the shopper's SSO token from the metadata
+     *
+     * @covers ::createCart
+     */
+    #[Test]
+    public function createCartByRequest_withSsoTokenInMetadata_bindsQuoteToToken()
+    {
+        list($request, $payload, $expectedCartData, $currentMock) = $this->createCartByRequestSetUp();
+        $currentMock->method('getCartData')->willReturn($expectedCartData);
+        $token = str_repeat('c', 32);
+        $request['metadata'][SessionHelper::PPC_SSO_TOKEN_KEY] = $token;
+
+        $this->sessionHelper->expects(static::once())->method('bindPpcQuoteToSsoToken')
+            ->with(self::IMMUTABLE_QUOTE_ID, $token);
+        $this->store->method('setCurrentCurrencyCode');
+
+        static::assertEquals($expectedCartData, $currentMock->createCartByRequest($request));
+    }
+
+    /**
+     * @test
+     * that getHints for product page checkout carries the session's SSO token in its metadata
+     *
+     * @covers ::getHints
+     */
+    #[Test]
+    public function getHints_whenCheckoutTypeIsProduct_returnsSsoTokenInMetadata()
+    {
+        $token = str_repeat('d', 32);
+        $this->customerSession->method('isLoggedIn')->willReturn(false);
+        $this->sessionHelper->expects(static::once())->method('getPpcSsoToken')->willReturn($token);
+
+        $hints = $this->getCurrentMock()->getHints(null, 'product');
+
+        static::assertEquals($token, $hints['metadata'][SessionHelper::PPC_SSO_TOKEN_KEY]);
+    }
+
         /**
          * @test
          * that createCartByRequest throws BoltException with if a stock exception occurs when adding product to cart

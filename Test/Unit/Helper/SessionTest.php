@@ -314,4 +314,63 @@ class SessionTest extends BoltTestCase
         TestHelper::setInaccessibleProperty($this->session, 'appState', $appState);
         $this->assertEquals($adminCheckoutSession, $this->session->getCheckoutSession());
     }
+
+    /**
+     * @test
+     */
+    #[Test]
+    public function getPpcSsoToken_createsTokenOnceAndKeepsItInCheckoutSession()
+    {
+        $checkoutSession = TestHelper::getProperty($this->session, 'checkoutSession');
+        $checkoutSession->unsBoltPpcSsoToken();
+
+        $token = $this->session->getPpcSsoToken();
+
+        $this->assertMatchesRegularExpression('/^[0-9a-f]{32}$/', $token);
+        $this->assertEquals($token, $checkoutSession->getBoltPpcSsoToken());
+        $this->assertEquals($token, $this->session->getPpcSsoToken());
+    }
+
+    /**
+     * @test
+     */
+    #[Test]
+    public function isPpcQuoteBoundToCurrentSession_returnsTrueOnlyForQuoteBoundToThisSessionToken()
+    {
+        $checkoutSession = TestHelper::getProperty($this->session, 'checkoutSession');
+        $checkoutSession->unsBoltPpcSsoToken();
+        $token = $this->session->getPpcSsoToken();
+        $quoteId = random_int(100000000, 999999999);
+
+        $this->assertFalse($this->session->isPpcQuoteBoundToCurrentSession($quoteId));
+
+        $this->session->bindPpcQuoteToSsoToken($quoteId, $token);
+        $this->assertTrue($this->session->isPpcQuoteBoundToCurrentSession($quoteId));
+        $this->assertFalse($this->session->isPpcQuoteBoundToCurrentSession($quoteId + 1));
+
+        // another shopper's session holds a different token
+        $checkoutSession->setBoltPpcSsoToken(str_repeat('a', 32));
+        $this->assertFalse($this->session->isPpcQuoteBoundToCurrentSession($quoteId));
+
+        // no token in the session at all
+        $checkoutSession->unsBoltPpcSsoToken();
+        $this->assertFalse($this->session->isPpcQuoteBoundToCurrentSession($quoteId));
+    }
+
+    /**
+     * @test
+     */
+    #[Test]
+    public function bindPpcQuoteToSsoToken_ignoresMalformedToken()
+    {
+        $checkoutSession = TestHelper::getProperty($this->session, 'checkoutSession');
+        $quoteId = random_int(100000000, 999999999);
+
+        $this->session->bindPpcQuoteToSsoToken($quoteId, ['not', 'a', 'token']);
+        $this->session->bindPpcQuoteToSsoToken($quoteId, 'short');
+
+        $checkoutSession->setBoltPpcSsoToken('short');
+        $this->assertFalse($this->session->isPpcQuoteBoundToCurrentSession($quoteId));
+        $checkoutSession->unsBoltPpcSsoToken();
+    }
 }

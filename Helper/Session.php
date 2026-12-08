@@ -44,6 +44,9 @@ class Session extends AbstractHelper
     const BOLT_SESSION_PREFIX_FORM_KEY  = 'BOLT_SESSION_FORM_KEY_';
     const ENCRYPTED_SESSION_DATA_KEY = 'encrypted_session_data';
     const ENCRYPTED_SESSION_ID_KEY = 'encrypted_session_id';
+    // Product page checkout: hints metadata key carrying the shopper's SSO binding token
+    const PPC_SSO_TOKEN_KEY = 'bolt_sso_token';
+    const BOLT_PPC_SSO_PREFIX = 'BOLT_PPC_SSO_';
 
     /** @var CheckoutSession */
     private $checkoutSession;
@@ -258,5 +261,52 @@ class Session extends AbstractHelper
     public function getCheckoutSession()
     {
         return ($this->appState->getAreaCode() == Area::AREA_ADMINHTML) ? $this->adminCheckoutSession : $this->checkoutSession;
+    }
+
+    /**
+     * Random token kept in the shopper's checkout session. Product page checkout sends it with the hints, so the
+     * cart Bolt creates server-to-server can later be recognised as this shopper's (see bindPpcQuoteToSsoToken)
+     *
+     * @return string
+     */
+    public function getPpcSsoToken()
+    {
+        $token = (string)$this->checkoutSession->getBoltPpcSsoToken();
+        if (!preg_match('/^[0-9a-f]{32}$/', $token)) {
+            $token = bin2hex(random_bytes(16));
+            $this->checkoutSession->setBoltPpcSsoToken($token);
+        }
+        return $token;
+    }
+
+    /**
+     * Remember which session token a product page checkout quote was created for
+     *
+     * @param int|string $quoteId
+     * @param mixed      $token token from the create_cart metadata
+     */
+    public function bindPpcQuoteToSsoToken($quoteId, $token)
+    {
+        if (!is_string($token) || !preg_match('/^[0-9a-f]{32}$/', $token)) {
+            return;
+        }
+        $this->cache->save(hash('sha256', $token), self::BOLT_PPC_SSO_PREFIX . $quoteId, [], 86400);
+    }
+
+    /**
+     * Whether a product page checkout quote was created for the shopper's current session
+     *
+     * @param int|string $quoteId
+     *
+     * @return bool
+     */
+    public function isPpcQuoteBoundToCurrentSession($quoteId)
+    {
+        $token = (string)$this->checkoutSession->getBoltPpcSsoToken();
+        if ($token === '') {
+            return false;
+        }
+        $savedHash = $this->cache->load(self::BOLT_PPC_SSO_PREFIX . $quoteId);
+        return is_string($savedHash) && $savedHash !== '' && hash_equals($savedHash, hash('sha256', $token));
     }
 }
