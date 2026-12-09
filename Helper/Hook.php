@@ -132,11 +132,17 @@ class Hook extends AbstractHelper
      */
     private function verifyWebhookApi($payload, $hmac_header)
     {
+        $apiKey = (string)$this->configHelper->getApiKey($this->getStoreId());
+        // Without an API key Bolt cannot verify the request for us, so there is nothing to ask.
+        if ($apiKey === '') {
+            return false;
+        }
+
         //Request Data
         $requestData = $this->dataObjectFactory->create();
         $requestData->setApiData(json_decode((string)$payload));
         $requestData->setDynamicApiUrl(ApiHelper::API_VERIFY_SIGNATURE);
-        $requestData->setApiKey($this->configHelper->getApiKey($this->getStoreId()));
+        $requestData->setApiKey($apiKey);
 
         $headers = [
             self::HMAC_HEADER => $hmac_header
@@ -159,6 +165,8 @@ class Hook extends AbstractHelper
 
     /**
      * Verifying Signature using pre-exchanged signing secret key.
+     * Fails closed when no signing secret is configured for the store: an HMAC keyed with
+     * an empty secret can be computed by anyone, so it proves nothing.
      *
      * @param string $payload
      * @param string $hmac_header
@@ -167,6 +175,9 @@ class Hook extends AbstractHelper
      */
     public function verifySignature($payload, $hmac_header)
     {
+        if ((string)$this->configHelper->getSigningSecret($this->getStoreId()) === '') {
+            return false;
+        }
         return $this->computeSignature($payload) == $hmac_header;
     }
 
@@ -198,6 +209,7 @@ class Hook extends AbstractHelper
 
     /**
      * Verifying Hook Request. If signing secret is not defined or fails fallback to api call.
+     * The request is rejected (412) unless one of them succeeds; neither accepts an empty key.
      *
      * @throws WebapiException
      * @throws \Magento\Framework\Exception\LocalizedException
