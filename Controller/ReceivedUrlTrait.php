@@ -72,14 +72,14 @@ trait ReceivedUrlTrait
         $storeId = $this->getRequest()->getParam('store_id');
 
         // phpcs:ignore
-        $signature = base64_decode($boltSignature);
+        $signature = is_string($boltSignature) ? base64_decode($boltSignature) : '';
 
         $signingSecret = $this->configHelper->getSigningSecret($storeId);
 
         $hashBoltPayloadWithKey = hash_hmac('sha256', (string)$boltPayload, $signingSecret, true);
         $hash = base64_encode($hashBoltPayloadWithKey);
 
-        if ($signature === $hash) {
+        if (hash_equals($hash, $signature)) {
             try {
                 // phpcs:ignore
                 $payload = base64_decode($boltPayload);
