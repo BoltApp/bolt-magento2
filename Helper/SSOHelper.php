@@ -115,7 +115,14 @@ class SSOHelper extends AbstractHelper
             $requestData = $this->dataObjectFactory->create();
             $requestData->setDynamicApiUrl(ApiHelper::API_OAUTH_TOKEN);
             $requestData->setApiKey($apiKey);
-            $requestData->setApiData("grant_type=authorization_code&code={$code}&scope={$scope}&client_id={$clientId}&client_secret={$clientSecret}");
+            // Encode each value so a crafted code or scope cannot add or override form parameters
+            $requestData->setApiData(http_build_query([
+                'grant_type'    => 'authorization_code',
+                'code'          => (string)$code,
+                'scope'         => (string)$scope,
+                'client_id'     => (string)$clientId,
+                'client_secret' => (string)$clientSecret,
+            ]));
             $requestData->setContentType('application/x-www-form-urlencoded');
 
             $request = $this->apiHelper->buildRequest($requestData);
