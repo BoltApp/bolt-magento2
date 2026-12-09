@@ -22,6 +22,7 @@ use Bolt\Boltpay\Test\Unit\TestHelper;
 use Magento\Framework\Exception\LocalizedException;
 use PHPUnit\Framework\MockObject\MockObject;
 use Bolt\Boltpay\Test\Unit\BoltTestCase;
+use Magento\Framework\App\CacheInterface;
 use Magento\Framework\App\Helper\Context;
 use Magento\Framework\DataObjectFactory;
 use Magento\Framework\Webapi\Rest\Request;
@@ -75,6 +76,9 @@ class HookTest extends BoltTestCase
     /** @var MockObject|Response mocked instance of the Response WebApi */
     private $response;
     
+    /** @var MockObject|CacheInterface mocked instance of the cache */
+    private $cache;
+
     /** @var MockObject|BoltHook mocked instance of the class tested */
     private $currentMock;
     
@@ -91,6 +95,7 @@ class HookTest extends BoltTestCase
         $this->dataObjectFactory = $this->createMock(DataObjectFactory::class);
         $this->bugsnag = $this->createMock(Bugsnag::class);
         $this->response = $this->createMock(Response::class);
+        $this->cache = $this->createMock(CacheInterface::class);
     }
 
     /**
@@ -111,7 +116,8 @@ class HookTest extends BoltTestCase
                     $this->apiHelper,
                     $this->dataObjectFactory,
                     $this->bugsnag,
-                    $this->response
+                    $this->response,
+                    $this->cache
                 ]
             )
             ->getMock();
@@ -223,6 +229,49 @@ class HookTest extends BoltTestCase
                 'expectedResult' => false,
             ],
         ];
+    }
+
+    /**
+     * @test
+     * that verifyWebhookApi does not call Bolt when the request carries no signature
+     *
+     * @covers ::verifyWebhookApi
+     */
+    #[Test]
+    public function verifyWebhookApi_withoutHmacHeader_returnsFalseWithoutApiCall()
+    {
+        $this->initCurrentMock();
+        $this->apiHelper->expects(static::never())->method('sendRequest');
+        $this->cache->expects(static::never())->method('save');
+
+        foreach ([false, null, ''] as $hmacHeader) {
+            $this->assertFalse(
+                TestHelper::invokeMethod($this->currentMock, 'verifyWebhookApi', [self::PAYLOAD, $hmacHeader])
+            );
+        }
+    }
+
+    /**
+     * @test
+     * that verifyWebhookApi stops calling Bolt once the per-store, per-minute limit is reached
+     *
+     * @covers ::verifyWebhookApi
+     * @covers ::allowVerifyApiFallback
+     */
+    #[Test]
+    public function verifyWebhookApi_overFallbackLimit_returnsFalseWithoutApiCall()
+    {
+        $this->initCurrentMock(['getStoreId']);
+        $this->currentMock->method('getStoreId')->willReturn(self::STORE_ID);
+        $this->cache->method('load')->willReturn((string)BoltHook::VERIFY_API_FALLBACK_LIMIT_PER_MINUTE);
+        $this->cache->expects(static::once())->method('save')
+            ->with((string)(BoltHook::VERIFY_API_FALLBACK_LIMIT_PER_MINUTE + 1));
+        $this->logHelper->expects(static::once())->method('addErrorLog');
+        $this->apiHelper->expects(static::never())->method('sendRequest');
+
+        $this->assertFalse(
+            TestHelper::invokeMethod($this->currentMock, 'verifyWebhookApi', [self::PAYLOAD, self::INCORRECT_HMAC])
+        );
     }
 
     /**

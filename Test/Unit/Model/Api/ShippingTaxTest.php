@@ -480,7 +480,7 @@ class ShippingTaxTest extends BoltTestCase
 
     /**
      * @test
-     * that handleRequest throws exception
+     * that handleRequest rejects an unsigned request for an unknown quote before revealing that the quote is unknown
      *
      * @covers ::handleRequest
      */
@@ -494,9 +494,11 @@ class ShippingTaxTest extends BoltTestCase
             ],
         ];
 
-        $message = 'Unknown quote id: 1001.';
-        $this->expectException(\Exception::class);
-        $this->expectExceptionMessage($message);
+        $request = $this->createRequest($cart);
+        $request->getHeaders()->clearHeaders();
+
+        $this->expectException(\Magento\Framework\Webapi\Exception::class);
+        $this->expectExceptionMessage('Precondition Failed');
 
         $this->shippingTax->handleRequest($cart, []);
     }

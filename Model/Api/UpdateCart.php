@@ -97,7 +97,13 @@ class UpdateCart extends UpdateCartCommon implements UpdateCartInterface
             // Bolt server sends immutableQuoteId as order reference
             $immutableQuoteId = $cart['order_reference'];
 
-            $result = $this->validateQuote($immutableQuoteId);
+            try {
+                $result = $this->validateQuote($immutableQuoteId);
+            } catch (\Exception $e) {
+                // Verify against the current store before saying whether the cart exists.
+                $this->preProcessWebhook();
+                throw $e;
+            }
             list($parentQuote, $immutableQuote) = $result;
 
             $storeId = $parentQuote->getStoreId();
@@ -362,7 +368,13 @@ class UpdateCart extends UpdateCartCommon implements UpdateCartInterface
         // Bolt server sends immutableQuoteId as metadata
         $immutableQuoteId = $cart['metadata']['immutable_quote_id'];
 
-        $result = $this->validateQuote($immutableQuoteId);
+        try {
+            $result = $this->validateQuote($immutableQuoteId);
+        } catch (\Exception $e) {
+            // Verify against the current store before saying whether the cart exists.
+            $this->preProcessWebhook();
+            throw $e;
+        }
         list($parentQuote, $immutableQuote) = $result;
 
         $storeId = $parentQuote->getStoreId();
