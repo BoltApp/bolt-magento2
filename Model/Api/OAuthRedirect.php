@@ -57,7 +57,7 @@ use Bolt\Boltpay\Block\Js;
 class OAuthRedirect implements OAuthRedirectInterface
 {
     /**
-     * Domains Bolt serves its pages from
+     * Bolt serves the same hosts under both domains (connect.boltapp.com and connect.bolt.com)
      */
     private const BOLT_DOMAINS = ['bolt.com', 'boltapp.com'];
 
@@ -556,11 +556,12 @@ class OAuthRedirect implements OAuthRedirectInterface
         if ($site === 'same-origin' || $site === 'same-site') {
             return true;
         }
-        $refererHost = strtolower((string)parse_url((string)$this->request->getHeader('Referer'), PHP_URL_HOST));
+        $referer = (string)$this->request->getHeader('Referer');
+        $refererHost = strtolower((string)parse_url($referer, PHP_URL_HOST));
         if ($refererHost === '') {
             return false;
         }
-        if ($this->isBoltHost($refererHost)) {
+        if ($this->isBoltReferer($referer)) {
             return true;
         }
         // Without Sec-Fetch-Site, a request made by the store's own page is recognised by its Referer
@@ -568,30 +569,37 @@ class OAuthRedirect implements OAuthRedirectInterface
     }
 
     /**
-     * Bolt serves its pages from both bolt.com and boltapp.com (account.js loads its app from connect.bolt.com),
-     * and a sandbox store can point at custom Bolt URLs, so trust both domains plus those of the configured URLs
+     * Whether the referer is one of the Bolt hosts that send a shopper back to the store: the hosts of the
+     * configured Bolt URLs (connect, account and api, or a sandbox store's custom URLs), plus the same host
+     * on Bolt's other domain, since account.js serves its sign-in app from connect.bolt.com as well as
+     * connect.boltapp.com. Hosts are matched exactly: no other bolt.com or boltapp.com subdomain is trusted.
      *
-     * @param string $host
+     * @param string $referer
      *
      * @return bool
      */
-    private function isBoltHost($host)
+    private function isBoltReferer($referer)
     {
-        $boltDomains = self::BOLT_DOMAINS;
-        $boltUrls = [$this->config->getCdnUrl(), $this->config->getAccountUrl(), $this->config->getApiUrl()];
-        foreach ($boltUrls as $boltUrl) {
-            // connect.boltapp.com and account.boltapp.com both end in boltapp.com
-            $boltHost = explode('.', strtolower((string)parse_url((string)$boltUrl, PHP_URL_HOST)));
-            if (count($boltHost) >= 2) {
-                $boltDomains[] = implode('.', array_slice($boltHost, -2));
+        if (strtolower((string)parse_url($referer, PHP_URL_SCHEME)) !== 'https') {
+            return false;
+        }
+        $refererHost = strtolower((string)parse_url($referer, PHP_URL_HOST));
+        $boltHosts = [];
+        foreach ([$this->config->getCdnUrl(), $this->config->getAccountUrl(), $this->config->getApiUrl()] as $url) {
+            $host = strtolower((string)parse_url((string)$url, PHP_URL_HOST));
+            if ($host === '') {
+                continue;
+            }
+            $boltHosts[] = $host;
+            foreach (self::BOLT_DOMAINS as $domain) {
+                foreach (self::BOLT_DOMAINS as $otherDomain) {
+                    if ($domain !== $otherDomain && substr($host, -strlen('.' . $domain)) === '.' . $domain) {
+                        $boltHosts[] = substr($host, 0, -strlen($domain)) . $otherDomain;
+                    }
+                }
             }
         }
-        foreach (array_unique($boltDomains) as $boltDomain) {
-            if ($host === $boltDomain || substr($host, -strlen('.' . $boltDomain)) === '.' . $boltDomain) {
-                return true;
-            }
-        }
-        return false;
+        return $refererHost !== '' && in_array($refererHost, $boltHosts, true);
     }
 
     /**

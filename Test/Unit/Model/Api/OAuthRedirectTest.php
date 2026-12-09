@@ -75,6 +75,11 @@ class OAuthRedirectTest extends BoltTestCase
             return $headers[$name] ?? false;
         });
         $request->method('getHttpHost')->willReturn('store.example.com');
+        $config = $this->createMock(\Bolt\Boltpay\Helper\Config::class);
+        $config->method('getCdnUrl')->willReturn('https://connect.boltapp.com');
+        $config->method('getAccountUrl')->willReturn('https://account.boltapp.com');
+        $config->method('getApiUrl')->willReturn('https://api.boltapp.com/');
+        TestHelper::setProperty($this->oAuthRedirect, 'config', $config);
         TestHelper::setProperty($this->oAuthRedirect, 'request', $request);
 
         $ssoHelper = $this->createMock(SSOHelper::class);
@@ -111,6 +116,12 @@ class OAuthRedirectTest extends BoltTestCase
             ],
             'opened from a mail or chat app' => [['Sec-Fetch-Site' => 'none']],
             'look-alike ending in bolt.com' => [['Sec-Fetch-Site' => 'cross-site', 'Referer' => 'https://evilbolt.com/']],
+            'look-alike starting with bolt.com' => [
+                ['Sec-Fetch-Site' => 'cross-site', 'Referer' => 'https://connect.bolt.com.evil.net/']
+            ],
+            'other bolt.com subdomain' => [['Sec-Fetch-Site' => 'cross-site', 'Referer' => 'https://help.bolt.com/']],
+            'bare bolt.com' => [['Sec-Fetch-Site' => 'cross-site', 'Referer' => 'https://bolt.com/']],
+            'Bolt host over plain HTTP' => [['Sec-Fetch-Site' => 'cross-site', 'Referer' => 'http://connect.bolt.com/']],
             'no Sec-Fetch-Site, link on another site' => [['Referer' => 'https://example.org/page']],
             'no Sec-Fetch-Site, referer hidden' => [[]],
             'no Sec-Fetch-Site, look-alike of the store' => [['Referer' => 'https://store.example.com.example.org/']],
