@@ -20,7 +20,9 @@ namespace Bolt\Boltpay\Helper;
 use Bolt\Boltpay\Helper\Api as ApiHelper;
 use Bolt\Boltpay\Helper\Config as ConfigHelper;
 use Bolt\Boltpay\Helper\Log as LogHelper;
+use Magento\Framework\App\CacheInterface;
 use Magento\Framework\App\Helper\AbstractHelper;
+use Magento\Framework\App\ObjectManager;
 use Magento\Framework\App\Helper\Context;
 use Magento\Framework\DataObjectFactory;
 use Magento\Framework\Webapi\Exception as WebapiException;
@@ -39,6 +41,15 @@ class Hook extends AbstractHelper
     public static $is_from_remove_discount_hook = false;
 
     const HMAC_HEADER = 'X-Bolt-Hmac-Sha256';
+
+    /**
+     * Most fallback signature checks against the Bolt API per store per minute.
+     * A request that fails local HMAC verification can be sent by anyone, so without a cap
+     * every forged hit makes the store send an outbound request to Bolt.
+     */
+    const VERIFY_API_FALLBACK_LIMIT_PER_MINUTE = 30;
+
+    const VERIFY_API_FALLBACK_CACHE_KEY_PREFIX = 'BOLT_HOOK_VERIFY_API_FALLBACK_';
 
     // hook types
     const HT_PENDING = 'pending';
@@ -92,6 +103,11 @@ class Hook extends AbstractHelper
     private $storeId = null;
 
     /**
+     * @var CacheInterface
+     */
+    private $cache;
+
+    /**
      * @param Context           $context
      * @param Request           $request
      * @param Config            $configHelper
@@ -100,6 +116,7 @@ class Hook extends AbstractHelper
      * @param DataObjectFactory $dataObjectFactory
      * @param Bugsnag           $bugsnag
      * @param Response          $response
+     * @param CacheInterface|null $cache
      */
     public function __construct(
         Context $context,
@@ -109,7 +126,8 @@ class Hook extends AbstractHelper
         ApiHelper $apiHelper,
         DataObjectFactory $dataObjectFactory,
         Bugsnag $bugsnag,
-        Response $response
+        Response $response,
+        ?CacheInterface $cache = null
     ) {
         parent::__construct($context);
         $this->request = $request;
@@ -119,6 +137,7 @@ class Hook extends AbstractHelper
         $this->dataObjectFactory = $dataObjectFactory;
         $this->bugsnag = $bugsnag;
         $this->response = $response;
+        $this->cache = $cache ?: ObjectManager::getInstance()->get(CacheInterface::class);
     }
 
     /**
@@ -132,6 +151,15 @@ class Hook extends AbstractHelper
      */
     private function verifyWebhookApi($payload, $hmac_header)
     {
+        // An unsigned request can't be verified by Bolt either, so don't spend an outbound call on it.
+        if (!is_string($hmac_header) || $hmac_header === '') {
+            return false;
+        }
+
+        if (!$this->allowVerifyApiFallback()) {
+            return false;
+        }
+
         //Request Data
         $requestData = $this->dataObjectFactory->create();
         $requestData->setApiData(json_decode((string)$payload));
@@ -154,7 +182,46 @@ class Hook extends AbstractHelper
             return false;
         }
 
-        return $result == 200;
+        if ($result == 200) {
+            // The local signing secret didn't match but Bolt confirmed the signature,
+            // so the secret configured for this store is most likely stale.
+            $this->logHelper->addInfoLog(
+                '[-= Webhook verified by the Bolt API fallback; check the signing secret for store '
+                . $this->getStoreId() . ' =-]'
+            );
+            return true;
+        }
+
+        return false;
+    }
+
+    /**
+     * Count fallback verification calls per store and minute, and refuse them past the limit.
+     *
+     * @return bool true when another fallback call is allowed
+     */
+    private function allowVerifyApiFallback()
+    {
+        $cacheKey = self::VERIFY_API_FALLBACK_CACHE_KEY_PREFIX
+            . (int)$this->getStoreId() . '_' . (int)floor(time() / 60);
+        try {
+            $count = (int)$this->cache->load($cacheKey);
+            if ($count >= self::VERIFY_API_FALLBACK_LIMIT_PER_MINUTE) {
+                if ($count === self::VERIFY_API_FALLBACK_LIMIT_PER_MINUTE) {
+                    $this->logHelper->addErrorLog(
+                        '[-= Webhook verification fallback limit reached for store ' . (int)$this->getStoreId() . ' =-]'
+                    );
+                    $this->cache->save((string)($count + 1), $cacheKey, [], 120);
+                }
+                return false;
+            }
+            $this->cache->save((string)($count + 1), $cacheKey, [], 120);
+        } catch (\Exception $e) {
+            // If the cache is unavailable, keep the previous behaviour rather than rejecting genuine hooks.
+            return true;
+        }
+
+        return true;
     }
 
     /**

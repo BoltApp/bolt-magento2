@@ -333,7 +333,6 @@ abstract class ShippingTax
         // echo statement initially
         $startTime = $this->metricsClient->getCurrentTime();
         $this->logHelper->addInfoLog('[-= Shipping / Tax request =-]');
-        $this->logHelper->addInfoLog(file_get_contents('php://input'));
         try {
             $result = $this->handleRequest($cart, $shipping_address, $shipping_option, $ship_to_store_option);
             $this->metricsClient->processMetric(static::METRICS_SUCCESS_KEY, 1, static::METRICS_LATENCY_KEY, $startTime);
@@ -374,6 +373,8 @@ abstract class ShippingTax
         $immutableQuote = $this->loadQuote($immutableQuoteId);
 
         $this->preprocessHook($immutableQuote->getStoreId());
+        // Log the payload, which holds the shopper's address, only once the request is known to come from Bolt.
+        $this->logHelper->addInfoLog(file_get_contents('php://input'));
 
         // get the parent quote
         $parentQuoteId = $cart['order_reference'];

@@ -194,7 +194,6 @@ class CreateOrder implements CreateOrderInterface
         try {
             $payload = $this->request->getContent();
             $this->logHelper->addInfoLog('[-= Pre-Auth CreateOrder =-]');
-            $this->logHelper->addInfoLog($payload);
 
             if ($type !== 'order.create') {
                 throw new BoltException(
@@ -215,10 +214,17 @@ class CreateOrder implements CreateOrderInterface
             $this->cartHelper->setCurrentCurrencyCode($currency);
 
             $immutableQuoteId = $this->getQuoteIdFromPayloadOrder($order);
-            /** @var Quote $immutableQuote */
-            $immutableQuote = $this->loadQuoteData($immutableQuoteId);
+            try {
+                /** @var Quote $immutableQuote */
+                $immutableQuote = $this->loadQuoteData($immutableQuoteId);
+            } catch (BoltException $e) {
+                // Verify against the current store before saying whether the quote exists.
+                $this->preProcessWebhook();
+                throw $e;
+            }
 
             if (!$immutableQuote) {
+                $this->preProcessWebhook();
                 throw new BoltException(
                     __('Immutable quote does not exist. Quote id: ' . $immutableQuoteId),
                     null,
@@ -227,6 +233,8 @@ class CreateOrder implements CreateOrderInterface
             }
 
             $this->preProcessWebhook($immutableQuote->getStoreId());
+            // Log the payload, which holds customer details, only once the request is known to come from Bolt.
+            $this->logHelper->addInfoLog($payload);
 
             $transaction = json_decode((string)$payload);
             // V2 webhooks send requests as {"event": ... "data":{requestContent}} so we need to extract the data we want
