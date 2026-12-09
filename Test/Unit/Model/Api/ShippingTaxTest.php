@@ -494,9 +494,36 @@ class ShippingTaxTest extends BoltTestCase
             ],
         ];
 
+        // A signed request is told the quote is unknown
+        $this->createRequest($cart);
         $message = 'Unknown quote id: 1001.';
         $this->expectException(\Exception::class);
         $this->expectExceptionMessage($message);
+
+        $this->shippingTax->handleRequest($cart, []);
+    }
+
+    /**
+     * @test
+     * that an unsigned request for an unknown quote is rejected before the quote state is revealed
+     *
+     * @covers ::handleRequest
+     */
+    #[Test]
+    public function handleRequest_unknownQuoteUnsigned_throwsPreconditionFailed()
+    {
+        $cart = [
+            'display_id' => self::DISPLAY_ID,
+            'metadata' => [
+                'immutable_quote_id' => self::IMMUTABLE_QUOTE_ID,
+            ],
+        ];
+
+        $request = $this->createRequest($cart);
+        $request->getHeaders()->clearHeaders();
+
+        $this->expectException(\Magento\Framework\Webapi\Exception::class);
+        $this->expectExceptionMessage('Precondition Failed');
 
         $this->shippingTax->handleRequest($cart, []);
     }

@@ -153,8 +153,9 @@ class DiscountCodeValidation extends UpdateCartCommon implements DiscountCodeVal
 
         try {
             $result = $this->validateQuote($immutableQuoteId);
-        } catch (BoltException $e) {
+        } catch (\Exception $e) {
             // Verify against the current store before saying whether the cart exists.
+            // validateQuote can also throw NoSuchEntityException for an inactive parent quote.
             $this->preProcessWebhook();
             throw $e;
         }

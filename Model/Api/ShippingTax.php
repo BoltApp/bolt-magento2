@@ -370,7 +370,13 @@ abstract class ShippingTax
         // get immutable quote id stored with transaction
         $immutableQuoteId = $this->cartHelper->getImmutableQuoteIdFromBoltCartArray($cart);
         // Load immutable quote from entity id
-        $immutableQuote = $this->loadQuote($immutableQuoteId);
+        try {
+            $immutableQuote = $this->loadQuote($immutableQuoteId);
+        } catch (\Exception $e) {
+            // Verify against the current store before saying whether the quote exists.
+            $this->preprocessHook(null);
+            throw $e;
+        }
 
         $this->preprocessHook($immutableQuote->getStoreId());
         // Log the payload, which holds the shopper's address, only once the request is known to come from Bolt.

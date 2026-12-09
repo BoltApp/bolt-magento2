@@ -217,7 +217,7 @@ class CreateOrder implements CreateOrderInterface
             try {
                 /** @var Quote $immutableQuote */
                 $immutableQuote = $this->loadQuoteData($immutableQuoteId);
-            } catch (BoltException $e) {
+            } catch (\Exception $e) {
                 // Verify against the current store before saying whether the quote exists.
                 $this->preProcessWebhook();
                 throw $e;
