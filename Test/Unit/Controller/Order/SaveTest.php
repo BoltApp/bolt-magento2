@@ -21,7 +21,9 @@ use Bolt\Boltpay\Controller\Order\Save;
 use Bolt\Boltpay\Helper\Bugsnag;
 use Bolt\Boltpay\Helper\Config;
 use Bolt\Boltpay\Helper\Order as OrderHelper;
+use Bolt\Boltpay\Helper\Session as SessionHelper;
 use Magento\Checkout\Model\Session;
+use Magento\Customer\Model\Session as CustomerSession;
 use Magento\Framework\App\Action\Context;
 use Magento\Framework\App\RequestInterface;
 use Magento\Framework\Controller\Result\JsonFactory as ResultJsonFactory;
@@ -45,6 +47,8 @@ class SaveTest extends BoltTestCase
     const ORDER_ID = 1234;
     const QUOTE_ID = 5678;
     const PPC_QUOTE_ID = 5679;
+    const PARENT_QUOTE_ID = 5677;
+    const CUSTOMER_ID = 42;
     const INCREMENT_ID = 1235;
     const STATUS = "Ready";
     const REFERENCE = "referenceValue";
@@ -96,6 +100,16 @@ class SaveTest extends BoltTestCase
      */
     private $resultJsonFactory;
 
+    /**
+     * @var CustomerSession | MockObject
+     */
+    private $customerSession;
+
+    /**
+     * @var SessionHelper | MockObject
+     */
+    private $sessionHelper;
+
     protected function setUpInternal()
     {
         $this->initRequiredMocks();
@@ -117,7 +131,9 @@ class SaveTest extends BoltTestCase
             $this->orderHelper,
             $this->configHelper,
             $this->bugsnagMock,
-            $this->dataObjectFactory
+            $this->dataObjectFactory,
+            $this->customerSession,
+            $this->sessionHelper
         );
 
         static::assertAttributeEquals($this->resultJsonFactory, 'resultJsonFactory', $instance);
@@ -126,6 +142,8 @@ class SaveTest extends BoltTestCase
         static::assertAttributeEquals($this->configHelper, 'configHelper', $instance);
         static::assertAttributeEquals($this->bugsnagMock, 'bugsnag', $instance);
         static::assertAttributeEquals($this->dataObjectFactory, 'dataObjectFactory', $instance);
+        static::assertAttributeEquals($this->customerSession, 'customerSession', $instance);
+        static::assertAttributeEquals($this->sessionHelper, 'sessionHelper', $instance);
     }
 
     /**
@@ -172,7 +190,8 @@ class SaveTest extends BoltTestCase
                 'setLastOrderId',
                 'setLastRealOrderId',
                 'setLastOrderStatus',
-                'getQuote'
+                'getQuote',
+                'getQuoteId'
             ])
             ->disableOriginalConstructor()
             ->getMock();
@@ -191,10 +210,17 @@ class SaveTest extends BoltTestCase
             $checkoutQuote = $this->createMock(Order::class);
             $checkoutQuote->method('getId')->willReturn(self::PPC_QUOTE_ID);
             $checkoutSession->expects($this->once())->method('getQuote')->willReturn($checkoutQuote);
+            $checkoutSession->method('getQuoteId')->willReturn(self::PPC_QUOTE_ID);
+            // the product page cart was created server-to-server for this session
+            $this->sessionHelper->method('isPpcQuoteBoundToCurrentSession')
+                ->willReturnCallback(function ($quoteId) {
+                    return (string)$quoteId === (string)self::QUOTE_ID;
+                });
             //replaceQuote
             $checkoutSession->method('replaceQuote')->with($checkoutQuote);
         } else {
             $checkoutSession->expects($this->once())->method('getQuote')->willReturn(null);
+            $checkoutSession->method('getQuoteId')->willReturn(self::QUOTE_ID);
             //replaceQuote
             $checkoutSession->method('replaceQuote')->with($this->quoteMock);
         }
@@ -212,11 +238,15 @@ class SaveTest extends BoltTestCase
                 $this->orderHelper,
                 $this->configHelper,
                 $this->bugsnagMock,
-                $this->dataObjectFactory
+                $this->dataObjectFactory,
+                $this->customerSession,
+                $this->sessionHelper
             ])
             ->getMock();
 
         $save->method('getRequest')->willReturn($request);
+
+        $this->bugsnagMock->expects($this->never())->method('notifyError');
 
         $save->execute();
     }
@@ -235,7 +265,7 @@ class SaveTest extends BoltTestCase
         $expected = [
             'status' => 'error',
             'code' => 6009,
-            'message' => self::EXCEPTION_MESSAGE,
+            'message' => 'The order could not be saved.',
             'reference' => null
         ];
         $exception = new \Exception(self::EXCEPTION_MESSAGE);
@@ -265,7 +295,9 @@ class SaveTest extends BoltTestCase
                 $this->orderHelper,
                 $this->configHelper,
                 $this->bugsnagMock,
-                $this->dataObjectFactory
+                $this->dataObjectFactory,
+                $this->customerSession,
+                $this->sessionHelper
             ])
             ->getMock();
 
@@ -304,7 +336,9 @@ class SaveTest extends BoltTestCase
                 $this->orderHelper,
                 $this->configHelper,
                 $this->bugsnagMock,
-                $this->dataObjectFactory
+                $this->dataObjectFactory,
+                $this->customerSession,
+                $this->sessionHelper
             ])
             ->getMock();
 
@@ -343,10 +377,215 @@ class SaveTest extends BoltTestCase
                 $this->orderHelper,
                 $this->configHelper,
                 $this->bugsnagMock,
-                $this->dataObjectFactory
+                $this->dataObjectFactory,
+                $this->customerSession,
+                $this->sessionHelper
             ])
             ->getMock();
 
+        $save->method('getRequest')->willReturn($request);
+
+        $save->execute();
+    }
+
+    /**
+     * @test
+     * that the session holding the Bolt parent quote of the saved (immutable) quote gets the order
+     */
+    #[Test]
+    public function execute_sessionHoldsParentQuote_setsLastOrder()
+    {
+        $quote = $this->createBoundTestQuote(self::QUOTE_ID, self::PARENT_QUOTE_ID, null);
+        $checkoutSession = $this->createCheckoutSessionMock(self::PARENT_QUOTE_ID);
+        $checkoutSession->expects($this->once())->method('setLastOrderId')->with(self::ORDER_ID)->willReturnSelf();
+        $checkoutSession->expects($this->once())->method('setLastQuoteId')->with(self::QUOTE_ID)->willReturnSelf();
+
+        $this->runSave($checkoutSession, $quote, 'success');
+    }
+
+    /**
+     * @test
+     * that a quote assigned to the logged in customer is accepted even when the session holds another cart
+     */
+    #[Test]
+    public function execute_quoteOfLoggedInCustomer_setsLastOrder()
+    {
+        $quote = $this->createBoundTestQuote(self::QUOTE_ID, self::QUOTE_ID, self::CUSTOMER_ID);
+        $this->customerSession->method('getCustomerId')->willReturn(self::CUSTOMER_ID);
+        $checkoutSession = $this->createCheckoutSessionMock(self::PPC_QUOTE_ID);
+        $checkoutSession->expects($this->once())->method('setLastOrderId')->with(self::ORDER_ID)->willReturnSelf();
+
+        $this->runSave($checkoutSession, $quote, 'success');
+    }
+
+    /**
+     * @test
+     * that a reference for someone else's transaction does not put their order into this session
+     */
+    #[Test]
+    public function execute_quoteNotInSession_leavesSessionUntouched()
+    {
+        $quote = $this->createBoundTestQuote(self::QUOTE_ID, self::PARENT_QUOTE_ID, self::CUSTOMER_ID);
+        // a different shopper, logged in or not, with their own cart
+        $this->customerSession->method('getCustomerId')->willReturn(self::CUSTOMER_ID + 1);
+        $this->sessionHelper->method('isPpcQuoteBoundToCurrentSession')->willReturn(false);
+        $checkoutSession = $this->createCheckoutSessionMock(self::PPC_QUOTE_ID);
+        foreach ([
+            'replaceQuote', 'setLastQuoteId', 'setLastSuccessQuoteId', 'clearHelperData',
+            'setLastOrderId', 'setLastRealOrderId', 'setLastOrderStatus'
+        ] as $method) {
+            $checkoutSession->expects($this->never())->method($method);
+        }
+        $this->bugsnagMock->expects($this->once())->method('notifyError');
+
+        $this->runSave($checkoutSession, $quote, 'success');
+    }
+
+    /**
+     * @test
+     * that a guest with no cart in the session cannot claim an order by its reference
+     */
+    #[Test]
+    public function execute_emptySession_leavesSessionUntouched()
+    {
+        $quote = $this->createBoundTestQuote(self::QUOTE_ID, self::PARENT_QUOTE_ID, null);
+        $this->customerSession->method('getCustomerId')->willReturn(null);
+        $this->sessionHelper->method('isPpcQuoteBoundToCurrentSession')->willReturn(false);
+        $checkoutSession = $this->createCheckoutSessionMock(null);
+        $checkoutSession->expects($this->never())->method('setLastOrderId');
+        $checkoutSession->expects($this->never())->method('replaceQuote');
+
+        $this->runSave($checkoutSession, $quote, 'success');
+    }
+
+    /**
+     * @test
+     * that the error response does not echo the exception text
+     */
+    #[Test]
+    public function execute_exception_doesNotLeakMessage()
+    {
+        $exception = new \Exception('Unknown quote id: 999');
+        $this->orderHelper->method('saveUpdateOrder')->willThrowException($exception);
+        $this->bugsnagMock->expects($this->once())->method('notifyException')->with($exception);
+
+        $json = $this->getMockBuilder(Json::class)->disableOriginalConstructor()->getMock();
+        $json->expects($this->once())->method('setData')->with($this->callback(function ($data) {
+            return $data['status'] === 'error'
+                && strpos($data['message'], '999') === false
+                && $data['reference'] === self::REFERENCE;
+        }));
+        $jsonFactory = $this->getMockBuilder(ResultJsonFactory::class)->disableOriginalConstructor()->getMock();
+        $jsonFactory->method('create')->willReturn($json);
+
+        $request = $this->createMock(\Magento\Framework\App\Request\Http::class);
+        $request->method('getParam')->willReturn(self::REFERENCE);
+        $request->method('isPost')->willReturn(true);
+
+        $save = $this->getMockBuilderWithMethods(Save::class, ['getRequest'])
+            ->setConstructorArgs([
+                $this->context,
+                $jsonFactory,
+                $this->checkoutSession,
+                $this->orderHelper,
+                $this->configHelper,
+                $this->bugsnagMock,
+                $this->dataObjectFactory,
+                $this->customerSession,
+                $this->sessionHelper
+            ])
+            ->getMock();
+        $save->method('getRequest')->willReturn($request);
+
+        $save->execute();
+    }
+
+    /**
+     * @param int      $id
+     * @param int      $parentId
+     * @param int|null $customerId
+     *
+     * @return Quote|MockObject
+     */
+    private function createBoundTestQuote($id, $parentId, $customerId)
+    {
+        $quote = $this->getMockBuilderWithMethods(Quote::class, ['getId', 'getBoltParentQuoteId', 'getCustomerId'])
+            ->disableOriginalConstructor()
+            ->getMock();
+        $quote->method('getId')->willReturn($id);
+        $quote->method('getBoltParentQuoteId')->willReturn($parentId);
+        $quote->method('getCustomerId')->willReturn($customerId);
+        return $quote;
+    }
+
+    /**
+     * @param int|null $sessionQuoteId
+     *
+     * @return Session|MockObject
+     */
+    private function createCheckoutSessionMock($sessionQuoteId)
+    {
+        $checkoutSession = $this->getMockBuilderWithMethods(Session::class, [
+                'setLastQuoteId',
+                'setLastSuccessQuoteId',
+                'clearHelperData',
+                'replaceQuote',
+                'setLastOrderId',
+                'setLastRealOrderId',
+                'setLastOrderStatus',
+                'getQuote',
+                'getQuoteId'
+            ])
+            ->disableOriginalConstructor()
+            ->getMock();
+        $checkoutSession->method('getQuoteId')->willReturn($sessionQuoteId);
+        $checkoutSession->method('getQuote')->willReturn(null);
+        foreach ([
+            'setLastQuoteId', 'setLastSuccessQuoteId', 'clearHelperData',
+            'setLastOrderId', 'setLastRealOrderId', 'setLastOrderStatus'
+        ] as $method) {
+            $checkoutSession->method($method)->willReturnSelf();
+        }
+        return $checkoutSession;
+    }
+
+    /**
+     * @param Session|MockObject $checkoutSession
+     * @param Quote|MockObject   $quote
+     * @param string             $expectedStatus
+     */
+    private function runSave($checkoutSession, $quote, $expectedStatus)
+    {
+        $this->orderHelper->method('saveUpdateOrder')->with(self::REFERENCE)->willReturn([$quote, $this->orderMock]);
+
+        $json = $this->getMockBuilder(Json::class)->disableOriginalConstructor()->getMock();
+        $json->expects($this->once())->method('setData')->with($this->callback(function ($data) use ($expectedStatus) {
+            return $data['status'] === $expectedStatus;
+        }));
+        $jsonFactory = $this->getMockBuilder(ResultJsonFactory::class)->disableOriginalConstructor()->getMock();
+        $jsonFactory->method('create')->willReturn($json);
+
+        $url = $this->createMock(UrlInterface::class);
+        $url->method('getUrl')->willReturn(self::SUCCESS_URL);
+        $this->context->method('getUrl')->willReturn($url);
+
+        $request = $this->createMock(\Magento\Framework\App\Request\Http::class);
+        $request->method('getParam')->willReturn(self::REFERENCE);
+        $request->method('isPost')->willReturn(true);
+
+        $save = $this->getMockBuilderWithMethods(Save::class, ['getRequest'])
+            ->setConstructorArgs([
+                $this->context,
+                $jsonFactory,
+                $checkoutSession,
+                $this->orderHelper,
+                $this->configHelper,
+                $this->bugsnagMock,
+                $this->dataObjectFactory,
+                $this->customerSession,
+                $this->sessionHelper
+            ])
+            ->getMock();
         $save->method('getRequest')->willReturn($request);
 
         $save->execute();
@@ -363,6 +602,8 @@ class SaveTest extends BoltTestCase
         $this->resultJsonFactory = $this->createMock(ResultJsonFactory::class);
         $this->configHelper = $this->createMock(Config::class);
         $this->bugsnagMock = $this->createMock(Bugsnag::class);
+        $this->customerSession = $this->createMock(CustomerSession::class);
+        $this->sessionHelper = $this->createMock(SessionHelper::class);
 
         //Set up method returns
         $this->orderMock->method('getId')->willReturn(self::ORDER_ID);

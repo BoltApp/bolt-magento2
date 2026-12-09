@@ -24,10 +24,13 @@ use Magento\Framework\App\Action\Context;
 use Magento\Framework\Controller\Result\Json;
 use Magento\Framework\Controller\Result\JsonFactory;
 use Magento\Framework\DataObjectFactory;
+use Magento\Framework\App\ObjectManager;
 use Magento\Checkout\Model\Session as CheckoutSession;
+use Magento\Customer\Model\Session as CustomerSession;
 use Magento\Quote\Model\Quote;
 use Bolt\Boltpay\Helper\Order as OrderHelper;
 use Bolt\Boltpay\Helper\Config as ConfigHelper;
+use Bolt\Boltpay\Helper\Session as SessionHelper;
 use Magento\Sales\Model\Order;
 use Bolt\Boltpay\Helper\Bugsnag;
 
@@ -67,6 +70,16 @@ class Save extends Action
     private $dataObjectFactory;
 
     /**
+     * @var CustomerSession
+     */
+    private $customerSession;
+
+    /**
+     * @var SessionHelper
+     */
+    private $sessionHelper;
+
+    /**
      * @param Context $context
      * @param JsonFactory $resultJsonFactory
      * @param CheckoutSession $checkoutSession
@@ -74,6 +87,8 @@ class Save extends Action
      * @param ConfigHelper $configHelper
      * @param Bugsnag $bugsnag
      * @param DataObjectFactory $dataObjectFactory
+     * @param CustomerSession|null $customerSession
+     * @param SessionHelper|null $sessionHelper
      */
     public function __construct(
         Context $context,
@@ -82,7 +97,9 @@ class Save extends Action
         OrderHelper $orderHelper,
         configHelper $configHelper,
         Bugsnag $bugsnag,
-        DataObjectFactory $dataObjectFactory
+        DataObjectFactory $dataObjectFactory,
+        ?CustomerSession $customerSession = null,
+        ?SessionHelper $sessionHelper = null
     ) {
         parent::__construct($context);
         $this->resultJsonFactory = $resultJsonFactory;
@@ -91,6 +108,8 @@ class Save extends Action
         $this->configHelper      = $configHelper;
         $this->bugsnag           = $bugsnag;
         $this->dataObjectFactory = $dataObjectFactory;
+        $this->customerSession   = $customerSession ?: ObjectManager::getInstance()->get(CustomerSession::class);
+        $this->sessionHelper     = $sessionHelper ?: ObjectManager::getInstance()->get(SessionHelper::class);
     }
 
     /**
@@ -99,7 +118,10 @@ class Save extends Action
      */
     public function execute()
     {
+        $reference = null;
         try {
+            // read the raw id first: getQuote() drops an inactive (immutable) quote id from the session
+            $sessionQuoteId = $this->checkoutSession->getQuoteId();
             $sessionQuote = $this->checkoutSession->getQuote();
             // get the transaction reference parameter
             $reference = $this->getRequest()->getParam('reference');
@@ -114,19 +136,30 @@ class Save extends Action
                 throw new Exception('save and update order call failed');
             }
 
-            if ($sessionQuote && $sessionQuote->getId() != $quote->getId()) {
-                // If we had quote linked to session and it's not immutableQuote
-                // then we in product page, non-pre-auth checkout flow
-                // Session quote represents regular cart and we want to save it and restore after order creation
-                $this->replaceQuote($sessionQuote);
+            // The reference is posted by the browser, so it can name anyone's transaction. Saving the order
+            // is what the Bolt webhook does anyway, but the order is only put into this checkout session
+            // (and so shown on its success page) when its quote belongs to this session.
+            $sessionQuoteIds = [$sessionQuoteId, $sessionQuote ? $sessionQuote->getId() : null];
+            if ($this->isQuoteBoundToSession($quote, $sessionQuoteIds)) {
+                if ($sessionQuote && $sessionQuote->getId() != $quote->getId()) {
+                    // If we had quote linked to session and it's not immutableQuote
+                    // then we in product page, non-pre-auth checkout flow
+                    // Session quote represents regular cart and we want to save it and restore after order creation
+                    $this->replaceQuote($sessionQuote);
+                } else {
+                    // clear the session data
+                    $this->replaceQuote($quote);
+                }
+                //Clear quote session
+                $this->clearQuoteSession($quote);
+                //Clear order session
+                $this->clearOrderSession($order);
             } else {
-                // clear the session data
-                $this->replaceQuote($quote);
+                $this->bugsnag->notifyError(
+                    'Order save',
+                    'quote ' . $quote->getId() . ' for the posted reference does not belong to the checkout session'
+                );
             }
-            //Clear quote session
-            $this->clearQuoteSession($quote);
-            //Clear order session
-            $this->clearOrderSession($order);
 
             // return the success page redirect URL
             $result = $this->resultJsonFactory->create();
@@ -138,13 +171,52 @@ class Save extends Action
             $this->bugsnag->notifyException($e);
             $result = $this->resultJsonFactory->create();
             $result->setHttpResponseCode(422);
+            // the exception text can name quotes, orders or Bolt API errors, so it goes to Bugsnag only
             return $result->setData([
                 'status' => 'error',
                 'code' => 6009,
-                'message' => $e->getMessage(),
-                'reference' => $reference,
+                'message' => (string)__('The order could not be saved.'),
+                'reference' => is_scalar($reference) ? (string)$reference : null,
             ]);
         }
+    }
+
+    /**
+     * Whether the quote Bolt returned for the reference belongs to the shopper's own session:
+     * - the session holds it or its Bolt parent quote (cart page checkout, or the immutable quote
+     *   put into the session by the create_order hook)
+     * - it was assigned to the logged in customer
+     * - it is a product page checkout quote created for this session (see SessionHelper::getPpcSsoToken)
+     *
+     * @param Quote $quote
+     * @param array $sessionQuoteIds
+     *
+     * @return bool
+     */
+    private function isQuoteBoundToSession($quote, array $sessionQuoteIds)
+    {
+        $quoteId = (string)$quote->getId();
+        $parentQuoteId = (string)$quote->getBoltParentQuoteId();
+
+        foreach ($sessionQuoteIds as $sessionQuoteId) {
+            $sessionQuoteId = (string)$sessionQuoteId;
+            if ($sessionQuoteId !== '' && ($sessionQuoteId === $quoteId || $sessionQuoteId === $parentQuoteId)) {
+                return true;
+            }
+        }
+
+        $customerId = (string)$this->customerSession->getCustomerId();
+        if ($customerId !== '' && $customerId === (string)$quote->getCustomerId()) {
+            return true;
+        }
+
+        foreach (array_unique(array_filter([$parentQuoteId, $quoteId])) as $id) {
+            if ($this->sessionHelper->isPpcQuoteBoundToCurrentSession($id)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
