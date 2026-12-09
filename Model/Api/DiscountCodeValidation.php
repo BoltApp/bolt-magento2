@@ -165,7 +165,7 @@ class DiscountCodeValidation extends UpdateCartCommon implements DiscountCodeVal
 
         $this->preProcessWebhook($storeId);
         // Log the payload, which holds customer details, only once the request is known to come from Bolt.
-        $this->logHelper->addInfoLog((string)$this->request->getContent());
+        $this->logHelper->addInfoLog(json_encode($request));
 
         $parentQuote->getStore()->setCurrentCurrencyCode($parentQuote->getQuoteCurrencyCode());
 

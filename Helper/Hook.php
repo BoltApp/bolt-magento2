@@ -156,7 +156,8 @@ class Hook extends AbstractHelper
             return false;
         }
 
-        if (!$this->allowVerifyApiFallback()) {
+        $storeId = $this->getStoreId();
+        if (!$this->allowVerifyApiFallback($storeId)) {
             return false;
         }
 
@@ -164,7 +165,7 @@ class Hook extends AbstractHelper
         $requestData = $this->dataObjectFactory->create();
         $requestData->setApiData(json_decode((string)$payload));
         $requestData->setDynamicApiUrl(ApiHelper::API_VERIFY_SIGNATURE);
-        $requestData->setApiKey($this->configHelper->getApiKey($this->getStoreId()));
+        $requestData->setApiKey($this->configHelper->getApiKey($storeId));
 
         $headers = [
             self::HMAC_HEADER => $hmac_header
@@ -187,7 +188,7 @@ class Hook extends AbstractHelper
             // so the secret configured for this store is most likely stale.
             $this->logHelper->addInfoLog(
                 '[-= Webhook verified by the Bolt API fallback; check the signing secret for store '
-                . $this->getStoreId() . ' =-]'
+                . $storeId . ' =-]'
             );
             return true;
         }
@@ -198,18 +199,20 @@ class Hook extends AbstractHelper
     /**
      * Count fallback verification calls per store and minute, and refuse them past the limit.
      *
+     * @param null|int $storeId
+     *
      * @return bool true when another fallback call is allowed
      */
-    private function allowVerifyApiFallback()
+    private function allowVerifyApiFallback($storeId)
     {
         $cacheKey = self::VERIFY_API_FALLBACK_CACHE_KEY_PREFIX
-            . (int)$this->getStoreId() . '_' . (int)floor(time() / 60);
+            . (int)$storeId . '_' . (int)floor(time() / 60);
         try {
             $count = (int)$this->cache->load($cacheKey);
             if ($count >= self::VERIFY_API_FALLBACK_LIMIT_PER_MINUTE) {
                 if ($count === self::VERIFY_API_FALLBACK_LIMIT_PER_MINUTE) {
                     $this->logHelper->addErrorLog(
-                        '[-= Webhook verification fallback limit reached for store ' . (int)$this->getStoreId() . ' =-]'
+                        '[-= Webhook verification fallback limit reached for store ' . (int)$storeId . ' =-]'
                     );
                     $this->cache->save((string)($count + 1), $cacheKey, [], 120);
                 }
