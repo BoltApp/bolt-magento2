@@ -119,6 +119,9 @@ class Save extends Action
     public function execute()
     {
         $reference = null;
+        $sessionQuote = null;
+        // set once saveUpdateOrder() may have swapped the session quote (Order::prepareQuote -> loadSession)
+        $sessionMayHoldOrderQuote = false;
         try {
             // read the raw id first: getQuote() drops an inactive (immutable) quote id from the session
             $sessionQuoteId = $this->checkoutSession->getQuoteId();
@@ -130,6 +133,7 @@ class Save extends Action
                 throw new Exception('Invalid request method.');
             }
             // call order save and update
+            $sessionMayHoldOrderQuote = true;
             list($quote, $order) = $this->orderHelper->saveUpdateOrder($reference);
 
             if (!$order || !$quote) {
@@ -154,11 +158,15 @@ class Save extends Action
                 $this->clearQuoteSession($quote);
                 //Clear order session
                 $this->clearOrderSession($order);
+                $sessionMayHoldOrderQuote = false;
             } else {
                 $this->bugsnag->notifyError(
                     'Order save',
                     'quote ' . $quote->getId() . ' for the posted reference does not belong to the checkout session'
                 );
+                // creating the order put its quote into this session, so give the caller their own cart back
+                $this->restoreSessionQuote($sessionQuote);
+                $sessionMayHoldOrderQuote = false;
             }
 
             // return the success page redirect URL
@@ -169,6 +177,15 @@ class Save extends Action
             ]);
         } catch (Exception $e) {
             $this->bugsnag->notifyException($e);
+            if ($sessionMayHoldOrderQuote) {
+                // a failed order creation can leave the transaction's quote, with its addresses and email,
+                // active in this session
+                try {
+                    $this->restoreSessionQuote($sessionQuote);
+                } catch (Exception $restoreException) {
+                    $this->bugsnag->notifyException($restoreException);
+                }
+            }
             $result = $this->resultJsonFactory->create();
             $result->setHttpResponseCode(422);
             // the exception text can name quotes, orders or Bolt API errors, so it goes to Bugsnag only
@@ -178,6 +195,22 @@ class Save extends Action
                 'message' => (string)__('The order could not be saved.'),
                 'reference' => is_scalar($reference) ? (string)$reference : null,
             ]);
+        }
+    }
+
+    /**
+     * Put the caller's own cart back into the checkout session, or empty it if they had none
+     *
+     * @param Quote|null $sessionQuote the session quote read before the order was saved
+     *
+     * @return void
+     */
+    private function restoreSessionQuote($sessionQuote)
+    {
+        if ($sessionQuote && $sessionQuote->getId()) {
+            $this->replaceQuote($sessionQuote);
+        } else {
+            $this->checkoutSession->clearQuote();
         }
     }
 

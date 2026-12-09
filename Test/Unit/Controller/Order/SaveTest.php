@@ -359,6 +359,8 @@ class SaveTest extends BoltTestCase
         $request->method('isPost')->willReturn(false);
 
         $this->orderHelper->expects($this->never())->method('saveUpdateOrder');
+        $this->checkoutSession->expects($this->never())->method('clearQuote');
+        $this->checkoutSession->expects($this->never())->method('replaceQuote');
 
         $json = $this->getMockBuilder(Json::class)
             ->disableOriginalConstructor()
@@ -423,19 +425,22 @@ class SaveTest extends BoltTestCase
      * that a reference for someone else's transaction does not put their order into this session
      */
     #[Test]
-    public function execute_quoteNotInSession_leavesSessionUntouched()
+    public function execute_quoteNotInSession_keepsCallersOwnCart()
     {
         $quote = $this->createBoundTestQuote(self::QUOTE_ID, self::PARENT_QUOTE_ID, self::CUSTOMER_ID);
+        $ownCart = $this->createBoundTestQuote(self::PPC_QUOTE_ID, null, null);
         // a different shopper, logged in or not, with their own cart
         $this->customerSession->method('getCustomerId')->willReturn(self::CUSTOMER_ID + 1);
         $this->sessionHelper->method('isPpcQuoteBoundToCurrentSession')->willReturn(false);
-        $checkoutSession = $this->createCheckoutSessionMock(self::PPC_QUOTE_ID);
+        $checkoutSession = $this->createCheckoutSessionMock(self::PPC_QUOTE_ID, $ownCart);
         foreach ([
-            'replaceQuote', 'setLastQuoteId', 'setLastSuccessQuoteId', 'clearHelperData',
-            'setLastOrderId', 'setLastRealOrderId', 'setLastOrderStatus'
+            'setLastQuoteId', 'setLastSuccessQuoteId', 'clearHelperData',
+            'setLastOrderId', 'setLastRealOrderId', 'setLastOrderStatus', 'clearQuote'
         ] as $method) {
             $checkoutSession->expects($this->never())->method($method);
         }
+        // order creation swapped the session quote, so the caller's own cart is put back
+        $checkoutSession->expects($this->once())->method('replaceQuote')->with($ownCart);
         $this->bugsnagMock->expects($this->once())->method('notifyError');
 
         $this->runSave($checkoutSession, $quote, 'success');
@@ -446,7 +451,7 @@ class SaveTest extends BoltTestCase
      * that a guest with no cart in the session cannot claim an order by its reference
      */
     #[Test]
-    public function execute_emptySession_leavesSessionUntouched()
+    public function execute_emptySession_clearsSessionQuote()
     {
         $quote = $this->createBoundTestQuote(self::QUOTE_ID, self::PARENT_QUOTE_ID, null);
         $this->customerSession->method('getCustomerId')->willReturn(null);
@@ -454,6 +459,8 @@ class SaveTest extends BoltTestCase
         $checkoutSession = $this->createCheckoutSessionMock(null);
         $checkoutSession->expects($this->never())->method('setLastOrderId');
         $checkoutSession->expects($this->never())->method('replaceQuote');
+        // no cart of their own, so the quote put there by order creation is removed
+        $checkoutSession->expects($this->once())->method('clearQuote');
 
         $this->runSave($checkoutSession, $quote, 'success');
     }
@@ -501,6 +508,47 @@ class SaveTest extends BoltTestCase
     }
 
     /**
+     * @test
+     * that a failed order creation does not leave the transaction's quote in the caller's session
+     */
+    #[Test]
+    public function execute_saveFails_restoresCallersOwnCart()
+    {
+        $ownCart = $this->createBoundTestQuote(self::PPC_QUOTE_ID, null, null);
+        $checkoutSession = $this->createCheckoutSessionMock(self::PPC_QUOTE_ID, $ownCart);
+        $checkoutSession->expects($this->once())->method('replaceQuote')->with($ownCart);
+        $checkoutSession->expects($this->never())->method('setLastOrderId');
+
+        $this->orderHelper->method('saveUpdateOrder')->willThrowException(new \Exception('submit failed'));
+
+        $json = $this->getMockBuilder(Json::class)->disableOriginalConstructor()->getMock();
+        $json->expects($this->once())->method('setHttpResponseCode')->with(422);
+        $jsonFactory = $this->getMockBuilder(ResultJsonFactory::class)->disableOriginalConstructor()->getMock();
+        $jsonFactory->method('create')->willReturn($json);
+
+        $request = $this->createMock(\Magento\Framework\App\Request\Http::class);
+        $request->method('getParam')->willReturn(self::REFERENCE);
+        $request->method('isPost')->willReturn(true);
+
+        $save = $this->getMockBuilderWithMethods(Save::class, ['getRequest'])
+            ->setConstructorArgs([
+                $this->context,
+                $jsonFactory,
+                $checkoutSession,
+                $this->orderHelper,
+                $this->configHelper,
+                $this->bugsnagMock,
+                $this->dataObjectFactory,
+                $this->customerSession,
+                $this->sessionHelper
+            ])
+            ->getMock();
+        $save->method('getRequest')->willReturn($request);
+
+        $save->execute();
+    }
+
+    /**
      * @param int      $id
      * @param int      $parentId
      * @param int|null $customerId
@@ -519,11 +567,12 @@ class SaveTest extends BoltTestCase
     }
 
     /**
-     * @param int|null $sessionQuoteId
+     * @param int|null           $sessionQuoteId
+     * @param Quote|MockObject|null $sessionQuote
      *
      * @return Session|MockObject
      */
-    private function createCheckoutSessionMock($sessionQuoteId)
+    private function createCheckoutSessionMock($sessionQuoteId, $sessionQuote = null)
     {
         $checkoutSession = $this->getMockBuilderWithMethods(Session::class, [
                 'setLastQuoteId',
@@ -534,12 +583,13 @@ class SaveTest extends BoltTestCase
                 'setLastRealOrderId',
                 'setLastOrderStatus',
                 'getQuote',
-                'getQuoteId'
+                'getQuoteId',
+                'clearQuote'
             ])
             ->disableOriginalConstructor()
             ->getMock();
         $checkoutSession->method('getQuoteId')->willReturn($sessionQuoteId);
-        $checkoutSession->method('getQuote')->willReturn(null);
+        $checkoutSession->method('getQuote')->willReturn($sessionQuote);
         foreach ([
             'setLastQuoteId', 'setLastSuccessQuoteId', 'clearHelperData',
             'setLastOrderId', 'setLastRealOrderId', 'setLastOrderStatus'
