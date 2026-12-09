@@ -53,6 +53,12 @@ class OAuthRedirectTest extends BoltTestCase
     {
         $this->objectManager = Bootstrap::getObjectManager();
         $this->oAuthRedirect = $this->objectManager->create(OAuthRedirect::class);
+        // By default the redirect comes from the store's own page, as a real login does
+        $request = $this->createMock(\Magento\Framework\Webapi\Rest\Request::class);
+        $request->method('getHeader')->willReturnCallback(function ($name) {
+            return $name === 'Sec-Fetch-Site' ? 'same-origin' : false;
+        });
+        TestHelper::setProperty($this->oAuthRedirect, 'request', $request);
     }
 
     /**
@@ -68,6 +74,12 @@ class OAuthRedirectTest extends BoltTestCase
         $request->method('getHeader')->willReturnCallback(function ($name) use ($headers) {
             return $headers[$name] ?? false;
         });
+        $request->method('getHttpHost')->willReturn('store.example.com');
+        $config = $this->createMock(\Bolt\Boltpay\Helper\Config::class);
+        $config->method('getCdnUrl')->willReturn('https://connect.boltapp.com');
+        $config->method('getAccountUrl')->willReturn('https://account.boltapp.com');
+        $config->method('getApiUrl')->willReturn('https://api.boltapp.com/');
+        TestHelper::setProperty($this->oAuthRedirect, 'config', $config);
         TestHelper::setProperty($this->oAuthRedirect, 'request', $request);
 
         $ssoHelper = $this->createMock(SSOHelper::class);
@@ -103,6 +115,16 @@ class OAuthRedirectTest extends BoltTestCase
                 ['Sec-Fetch-Site' => 'cross-site', 'Referer' => 'https://boltapp.com.example.org/']
             ],
             'opened from a mail or chat app' => [['Sec-Fetch-Site' => 'none']],
+            'look-alike ending in bolt.com' => [['Sec-Fetch-Site' => 'cross-site', 'Referer' => 'https://evilbolt.com/']],
+            'look-alike starting with bolt.com' => [
+                ['Sec-Fetch-Site' => 'cross-site', 'Referer' => 'https://connect.bolt.com.evil.net/']
+            ],
+            'other bolt.com subdomain' => [['Sec-Fetch-Site' => 'cross-site', 'Referer' => 'https://help.bolt.com/']],
+            'bare bolt.com' => [['Sec-Fetch-Site' => 'cross-site', 'Referer' => 'https://bolt.com/']],
+            'Bolt host over plain HTTP' => [['Sec-Fetch-Site' => 'cross-site', 'Referer' => 'http://connect.bolt.com/']],
+            'no Sec-Fetch-Site, link on another site' => [['Referer' => 'https://example.org/page']],
+            'no Sec-Fetch-Site, referer hidden' => [[]],
+            'no Sec-Fetch-Site, look-alike of the store' => [['Referer' => 'https://store.example.com.example.org/']],
         ];
     }
 
@@ -127,7 +149,13 @@ class OAuthRedirectTest extends BoltTestCase
             'redirect from a Bolt page (social login)' => [
                 ['Sec-Fetch-Site' => 'cross-site', 'Referer' => 'https://account.boltapp.com/']
             ],
-            'browser that sends no Sec-Fetch-Site' => [[]],
+            'redirect from a bolt.com page (social login)' => [
+                ['Sec-Fetch-Site' => 'cross-site', 'Referer' => 'https://connect.bolt.com/account/signin']
+            ],
+            'no Sec-Fetch-Site, request made by the store page' => [
+                ['Referer' => 'http://store.example.com/customer/account/login/']
+            ],
+            'no Sec-Fetch-Site, redirect from a Bolt page' => [['Referer' => 'https://account.boltapp.com/']],
         ];
     }
 

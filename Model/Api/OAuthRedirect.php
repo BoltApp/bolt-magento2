@@ -57,6 +57,11 @@ use Bolt\Boltpay\Block\Js;
 class OAuthRedirect implements OAuthRedirectInterface
 {
     /**
+     * Bolt serves the same hosts under both domains (connect.boltapp.com and connect.bolt.com)
+     */
+    private const BOLT_DOMAINS = ['bolt.com', 'boltapp.com'];
+
+    /**
      * @var Response
      */
     private $response;
@@ -535,27 +540,79 @@ class OAuthRedirect implements OAuthRedirectInterface
      * Bolt creates the state parameter inside its own frame and the store never sees it beforehand, so it
      * cannot be compared here. What the browser reports about where the request started can be: Bolt logs a
      * shopper in with a request made by this store's own page, or with a redirect from a Bolt page, and
-     * never from a link somewhere else. Browsers that do not send Sec-Fetch-Site are let through.
+     * never from a link somewhere else.
+     *
+     * Browsers that do not send Sec-Fetch-Site (Safari before 16.4, and every browser on a plain HTTP store)
+     * are judged by the Referer alone: it must be this store or a Bolt page.
      *
      * @return bool
      */
     private function isStartedByStoreOrBolt()
     {
-        $site = strtolower((string)$this->request->getHeader('Sec-Fetch-Site'));
-        if (($site !== 'cross-site' && $site !== 'none') || $this->deciderHelper->isSkipSsoRedirectOriginCheck()) {
+        if ($this->deciderHelper->isSkipSsoRedirectOriginCheck()) {
             return true;
         }
-        $refererHost = '.' . parse_url((string)$this->request->getHeader('Referer'), PHP_URL_HOST);
-        $boltUrls = [$this->config->getCdnUrl(), $this->config->getAccountUrl(), $this->config->getApiUrl()];
-        foreach ($boltUrls as $boltUrl) {
-            // connect.boltapp.com and account.boltapp.com both end in boltapp.com
-            $boltHost = explode('.', (string)parse_url((string)$boltUrl, PHP_URL_HOST));
-            $boltDomain = '.' . implode('.', array_slice($boltHost, -2));
-            if ($boltDomain !== '.' && substr($refererHost, -strlen($boltDomain)) === $boltDomain) {
-                return true;
+        $site = strtolower((string)$this->request->getHeader('Sec-Fetch-Site'));
+        if ($site === 'same-origin' || $site === 'same-site') {
+            return true;
+        }
+        $referer = (string)$this->request->getHeader('Referer');
+        $refererHost = strtolower((string)parse_url($referer, PHP_URL_HOST));
+        if ($refererHost === '') {
+            return false;
+        }
+        if ($this->isBoltReferer($referer)) {
+            return true;
+        }
+        // Without Sec-Fetch-Site, a request made by the store's own page is recognised by its Referer
+        return $site === '' && $this->isStoreHost($refererHost);
+    }
+
+    /**
+     * Whether the referer is one of the Bolt hosts that send a shopper back to the store: the hosts of the
+     * configured Bolt URLs (connect, account and api, or a sandbox store's custom URLs), plus the same host
+     * on Bolt's other domain, since account.js serves its sign-in app from connect.bolt.com as well as
+     * connect.boltapp.com. Hosts are matched exactly: no other bolt.com or boltapp.com subdomain is trusted.
+     *
+     * @param string $referer
+     *
+     * @return bool
+     */
+    private function isBoltReferer($referer)
+    {
+        if (strtolower((string)parse_url($referer, PHP_URL_SCHEME)) !== 'https') {
+            return false;
+        }
+        $refererHost = strtolower((string)parse_url($referer, PHP_URL_HOST));
+        $boltHosts = [];
+        foreach ([$this->config->getCdnUrl(), $this->config->getAccountUrl(), $this->config->getApiUrl()] as $url) {
+            $host = strtolower((string)parse_url((string)$url, PHP_URL_HOST));
+            if ($host === '') {
+                continue;
+            }
+            $boltHosts[] = $host;
+            foreach (self::BOLT_DOMAINS as $domain) {
+                foreach (self::BOLT_DOMAINS as $otherDomain) {
+                    if ($domain !== $otherDomain && substr($host, -strlen('.' . $domain)) === '.' . $domain) {
+                        $boltHosts[] = substr($host, 0, -strlen($domain)) . $otherDomain;
+                    }
+                }
             }
         }
-        return false;
+        return $refererHost !== '' && in_array($refererHost, $boltHosts, true);
+    }
+
+    /**
+     * Whether the host is the one this request was sent to
+     *
+     * @param string $host
+     *
+     * @return bool
+     */
+    private function isStoreHost($host)
+    {
+        $requestHost = strtolower((string)parse_url('//' . $this->request->getHttpHost(false), PHP_URL_HOST));
+        return $requestHost !== '' && $host === $requestHost;
     }
 
     /**
