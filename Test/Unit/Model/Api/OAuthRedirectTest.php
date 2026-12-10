@@ -346,6 +346,23 @@ class OAuthRedirectTest extends BoltTestCase
     }
 
     /**
+     * @test
+     */
+    #[Test]
+    public function login_leavesSessionCartAlone_ifReferenceIsNotInCheckoutSession()
+    {
+        $sessionQuote = TestUtils::createQuote(['is_active' => 1]);
+        $otherQuote = TestUtils::createQuote();
+        $this->checkoutSession->setQuoteId($sessionQuote->getId());
+
+        // e.g. a product page checkout cart, which Bolt creates outside the shopper's session
+        $this->loginWithBoltSSO($this->uniqueEmail(), true, $otherQuote->getId());
+
+        $this->assertEmpty($this->reloadQuote($sessionQuote->getId())->getCustomerId());
+        $this->assertEmpty($this->reloadQuote($otherQuote->getId())->getCustomerId());
+    }
+
+    /**
      * Run a successful Bolt SSO login whose verified id_token carries the given email
      *
      * @param string $email

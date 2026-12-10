@@ -402,16 +402,16 @@ class OAuthRedirect implements OAuthRedirectInterface
 
             // The reference parameter is actually the Bolt Parent Quote ID. It arrives in the query string,
             // so it is only trusted when it names a quote held by the shopper's own checkout session.
-            // Otherwise it is ignored and the session's own cart is used, as for a login outside the modal.
-            if ($reference !== '' && !$this->isReferenceBoundToSession($reference)) {
+            // Otherwise no order or cart is linked; the login itself still completes.
+            $referenceBound = $reference !== '' && $this->isReferenceBoundToSession($reference);
+            if ($reference !== '' && !$referenceBound) {
                 $this->bugsnag->notifyError(
                     'OAuthRedirect',
                     'reference ' . $reference . ' does not match the checkout session, ignoring it'
                 );
-                $reference = '';
             }
 
-            if ($reference !== '') {
+            if ($referenceBound) {
                 $order = $this->cartHelper->getOrderByQuoteId($reference);
                 if ($order !== false && !$this->canAssignOrderToCustomer($order, $payload)) {
                     $this->bugsnag->notifyError(
@@ -447,7 +447,7 @@ class OAuthRedirect implements OAuthRedirectInterface
                 } elseif($quote === false) {
                     $this->bugsnag->notifyError("Cannot find quote", "ID: {$reference}");
                 }
-            } else {
+            } elseif ($reference === '') {
                 // user logs in outside of bolt modal but we still need to update quote
                 // if it exists
                 $checkoutSession = $this->sessionHelper->getCheckoutSession();
