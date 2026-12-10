@@ -346,39 +346,6 @@ class OAuthRedirectTest extends BoltTestCase
     }
 
     /**
-     * @test
-     */
-    #[Test]
-    public function login_attachesProductPageQuote_ifCreatedForThisSession()
-    {
-        $sessionHelper = $this->objectManager->get(\Bolt\Boltpay\Helper\Session::class);
-        $quote = TestUtils::createQuote();
-        $quote->setBoltParentQuoteId($quote->getId())->save();
-        // Bolt's create_cart webhook binds the new product page quote to the token the shopper's hints carried
-        $sessionHelper->bindPpcQuoteToSsoToken($quote->getId(), $sessionHelper->getPpcSsoToken());
-
-        $this->loginWithBoltSSO($this->uniqueEmail(), true, $quote->getId());
-
-        $this->assertEquals($this->getLoggedInCustomerId(), $this->reloadQuote($quote->getId())->getCustomerId());
-    }
-
-    /**
-     * @test
-     */
-    #[Test]
-    public function login_doesNotAttachProductPageQuote_ifCreatedForAnotherSession()
-    {
-        $sessionHelper = $this->objectManager->get(\Bolt\Boltpay\Helper\Session::class);
-        $quote = TestUtils::createQuote();
-        $sessionHelper->bindPpcQuoteToSsoToken($quote->getId(), str_repeat('b', 32));
-        $sessionHelper->getPpcSsoToken();
-
-        $this->loginWithBoltSSO($this->uniqueEmail(), true, $quote->getId());
-
-        $this->assertEmpty($this->reloadQuote($quote->getId())->getCustomerId());
-    }
-
-    /**
      * Run a successful Bolt SSO login whose verified id_token carries the given email
      *
      * @param string $email

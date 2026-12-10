@@ -1186,14 +1186,6 @@ class Cart extends AbstractHelper
             }
         }
 
-        if ($checkoutType === 'product') {
-            // Lets an SSO login in the Bolt modal link the product page cart to this shopper's session
-            $ssoToken = $this->sessionHelper->getPpcSsoToken();
-            if ($ssoToken) {
-                $hints['metadata'][SessionHelper::PPC_SSO_TOKEN_KEY] = $ssoToken;
-            }
-        }
-
         $hints['prefill'] = (object)$hints['prefill'];
         return $hints;
     }
@@ -2805,9 +2797,6 @@ class Cart extends AbstractHelper
 
         $quote->setIsActive(false);
         $this->saveQuote($quote);
-        if (isset($metadata[SessionHelper::PPC_SSO_TOKEN_KEY])) {
-            $this->sessionHelper->bindPpcQuoteToSsoToken($quoteId, $metadata[SessionHelper::PPC_SSO_TOKEN_KEY]);
-        }
         $this->sessionHelper->loadSession($quote, $metadata);
         $this->checkoutSession = $this->sessionHelper->getCheckoutSession();
         //make sure we recollect totals

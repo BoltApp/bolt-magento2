@@ -483,8 +483,7 @@ class OAuthRedirect implements OAuthRedirectInterface
 
     /**
      * Whether the reference (Bolt parent quote id) belongs to the current checkout session:
-     * the session's quote, or the quote of the order just placed in it, or their Bolt parent quote,
-     * or a product page checkout quote created for this session.
+     * the session's quote, or the quote of the order just placed in it, or their Bolt parent quote.
      *
      * @param string $reference
      *
@@ -519,8 +518,7 @@ class OAuthRedirect implements OAuthRedirectInterface
             }
         }
 
-        // Product page checkout: Bolt creates that cart server-to-server, so it is not in the session yet
-        return $this->sessionHelper->isPpcQuoteBoundToCurrentSession($reference);
+        return false;
     }
 
     /**
