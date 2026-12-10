@@ -30,6 +30,7 @@
         <referenceBlock name="boltglobaljs" template="Bolt_Boltpay::hyva/js/boltglobaljs.phtml"/>
         <referenceBlock name="replacejs-cart-api-driven" template="Bolt_Boltpay::hyva/js/replacejs-cart-api-driven.phtml"/>
         <referenceBlock name="bolt_custom_sso_buttons_js" template="Bolt_Boltpay::hyva/js/custom_sso_buttons.phtml"/>
+        <referenceBlock name="bolt_sso_state_js" template="Bolt_Boltpay::hyva/js/sso_state.phtml"/>
 
         <!-- todo: re-implement these features -->
         <referenceBlock name="boltaccount_luna" remove="true" />

@@ -27,6 +27,7 @@ use Bolt\Boltpay\Helper\Hook;
 use Bolt\Boltpay\Helper\Log as LogHelper;
 use Bolt\Boltpay\Helper\Session as SessionHelper;
 use Bolt\Boltpay\Helper\SSOHelper;
+use Bolt\Boltpay\Helper\SSOStateHelper;
 use Bolt\Boltpay\Helper\Config;
 use Exception;
 use Magento\Customer\Api\CustomerRepositoryInterface as CustomerRepository;
@@ -191,6 +192,11 @@ class OAuthRedirect implements OAuthRedirectInterface
     private $redirect;
 
     /**
+     * @var SSOStateHelper
+     */
+    private $ssoStateHelper;
+
+    /**
      * @param Response $response
      * @param DeciderHelper $deciderHelper
      * @param SSOHelper $ssoHelper
@@ -216,6 +222,7 @@ class OAuthRedirect implements OAuthRedirectInterface
      * @param CookieFormKey $cookieFormKey
      * @param Config $config
      * @param RedirectInterface $redirect
+     * @param SSOStateHelper|null $ssoStateHelper
      */
     public function __construct(
         Response $response,
@@ -242,7 +249,8 @@ class OAuthRedirect implements OAuthRedirectInterface
         FormKey $formKey,
         CookieFormKey $cookieFormKey,
         Config $config,
-        RedirectInterface $redirect
+        RedirectInterface $redirect,
+        ?SSOStateHelper $ssoStateHelper = null
     ) {
         $this->response = $response;
         $this->deciderHelper = $deciderHelper;
@@ -269,6 +277,8 @@ class OAuthRedirect implements OAuthRedirectInterface
         $this->cookieFormKey = $cookieFormKey;
         $this->config = $config;
         $this->redirect = $redirect;
+        $this->ssoStateHelper = $ssoStateHelper
+            ?: \Magento\Framework\App\ObjectManager::getInstance()->get(SSOStateHelper::class);
     }
 
     /**
@@ -328,6 +338,8 @@ class OAuthRedirect implements OAuthRedirectInterface
             $this->bugsnag->notifyError('OAuthRedirect', 'Bad Request');
             throw new WebapiException(__('Bad Request'), 0, WebapiException::HTTP_BAD_REQUEST);
         }
+
+        $this->checkState($state);
 
         list($clientID, $clientSecret, $boltPublicKey) = $this->ssoHelper->getOAuthConfiguration();
 
@@ -463,6 +475,36 @@ class OAuthRedirect implements OAuthRedirectInterface
         } catch (Exception $e) {
             $this->bugsnag->notifyException($e);
             throw new WebapiException(__('Internal Server Error'), 0, WebapiException::HTTP_INTERNAL_ERROR);
+        }
+    }
+
+    /**
+     * Check that this shopper's session issued the state, which shows that the login started in this browser.
+     *
+     * Enforcement is behind a feature switch. While it is off a state that does not match is reported
+     * and the login goes on. A session that issued no state is not reported then, because that is every
+     * login until Bolt's scripts ask the storefront for a state.
+     *
+     * @param string $state
+     *
+     * @throws WebapiException
+     */
+    private function checkState($state)
+    {
+        $result = $this->ssoStateHelper->consume($state);
+        if ($result === SSOStateHelper::RESULT_MATCH) {
+            return;
+        }
+
+        $enforced = $this->deciderHelper->isSSOStateEnforced();
+        if ($enforced || $result === SSOStateHelper::RESULT_MISMATCH) {
+            $this->bugsnag->notifyError(
+                'OAuthRedirect',
+                'SSO state check failed (' . $result . '), ' . ($enforced ? 'login refused' : 'not enforced')
+            );
+        }
+        if ($enforced) {
+            throw new WebapiException(__('Forbidden'), 0, WebapiException::HTTP_FORBIDDEN);
         }
     }
 
