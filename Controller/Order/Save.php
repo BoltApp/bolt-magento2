@@ -30,7 +30,7 @@ use Magento\Customer\Model\Session as CustomerSession;
 use Magento\Quote\Model\Quote;
 use Bolt\Boltpay\Helper\Order as OrderHelper;
 use Bolt\Boltpay\Helper\Config as ConfigHelper;
-use Bolt\Boltpay\Helper\Session as SessionHelper;
+use Bolt\Boltpay\Helper\Cart as CartHelper;
 use Magento\Sales\Model\Order;
 use Bolt\Boltpay\Helper\Bugsnag;
 
@@ -75,11 +75,6 @@ class Save extends Action
     private $customerSession;
 
     /**
-     * @var SessionHelper
-     */
-    private $sessionHelper;
-
-    /**
      * @param Context $context
      * @param JsonFactory $resultJsonFactory
      * @param CheckoutSession $checkoutSession
@@ -88,7 +83,6 @@ class Save extends Action
      * @param Bugsnag $bugsnag
      * @param DataObjectFactory $dataObjectFactory
      * @param CustomerSession|null $customerSession
-     * @param SessionHelper|null $sessionHelper
      */
     public function __construct(
         Context $context,
@@ -98,8 +92,7 @@ class Save extends Action
         configHelper $configHelper,
         Bugsnag $bugsnag,
         DataObjectFactory $dataObjectFactory,
-        ?CustomerSession $customerSession = null,
-        ?SessionHelper $sessionHelper = null
+        ?CustomerSession $customerSession = null
     ) {
         parent::__construct($context);
         $this->resultJsonFactory = $resultJsonFactory;
@@ -109,7 +102,6 @@ class Save extends Action
         $this->bugsnag           = $bugsnag;
         $this->dataObjectFactory = $dataObjectFactory;
         $this->customerSession   = $customerSession ?: ObjectManager::getInstance()->get(CustomerSession::class);
-        $this->sessionHelper     = $sessionHelper ?: ObjectManager::getInstance()->get(SessionHelper::class);
     }
 
     /**
@@ -219,7 +211,8 @@ class Save extends Action
      * - the session holds it or its Bolt parent quote (cart page checkout, or the immutable quote
      *   put into the session by the create_order hook)
      * - it was assigned to the logged in customer
-     * - it is a product page checkout quote created for this session (see SessionHelper::getPpcSsoToken)
+     * - it is a guest product page checkout quote. Bolt creates those server-to-server, so nothing ties
+     *   them to the browser; they keep the previous behaviour so the shopper still gets the success page
      *
      * @param Quote $quote
      * @param array $sessionQuoteIds
@@ -243,13 +236,8 @@ class Save extends Action
             return true;
         }
 
-        foreach (array_unique(array_filter([$parentQuoteId, $quoteId])) as $id) {
-            if ($this->sessionHelper->isPpcQuoteBoundToCurrentSession($id)) {
-                return true;
-            }
-        }
-
-        return false;
+        return (int)$quote->getBoltCheckoutType() === CartHelper::BOLT_CHECKOUT_TYPE_PPC
+            && !$quote->getCustomerId();
     }
 
     /**
