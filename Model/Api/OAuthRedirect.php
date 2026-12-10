@@ -400,10 +400,25 @@ class OAuthRedirect implements OAuthRedirectInterface
                 }
             }
 
-            // The reference parameter is actually the Bolt Parent Quote ID
-            if ($reference !== '') {
+            // The reference parameter is actually the Bolt Parent Quote ID. It arrives in the query string,
+            // so it is only trusted when it names a quote held by the shopper's own checkout session.
+            // Otherwise no order or cart is linked; the login itself still completes.
+            $referenceBound = $reference !== '' && $this->isReferenceBoundToSession($reference);
+            if ($reference !== '' && !$referenceBound) {
+                $this->bugsnag->notifyError(
+                    'OAuthRedirect',
+                    'reference ' . $reference . ' does not match the checkout session, ignoring it'
+                );
+            }
+
+            if ($referenceBound) {
                 $order = $this->cartHelper->getOrderByQuoteId($reference);
-                if ($order !== false) {
+                if ($order !== false && !$this->canAssignOrderToCustomer($order, $payload)) {
+                    $this->bugsnag->notifyError(
+                        'OAuthRedirect',
+                        'order for reference ' . $reference . ' is not a guest order for the verified SSO email'
+                    );
+                } elseif ($order !== false) {
                     $order->setCustomerId($customer->getId());
                     $order->setCustomerFirstname($customer->getFirstname());
                     $order->setCustomerMiddlename($customer->getMiddlename());
@@ -432,7 +447,7 @@ class OAuthRedirect implements OAuthRedirectInterface
                 } elseif($quote === false) {
                     $this->bugsnag->notifyError("Cannot find quote", "ID: {$reference}");
                 }
-            } else {
+            } elseif ($reference === '') {
                 // user logs in outside of bolt modal but we still need to update quote
                 // if it exists
                 $checkoutSession = $this->sessionHelper->getCheckoutSession();
@@ -464,6 +479,68 @@ class OAuthRedirect implements OAuthRedirectInterface
             $this->bugsnag->notifyException($e);
             throw new WebapiException(__('Internal Server Error'), 0, WebapiException::HTTP_INTERNAL_ERROR);
         }
+    }
+
+    /**
+     * Whether the reference (Bolt parent quote id) belongs to the current checkout session:
+     * the session's quote, or the quote of the order just placed in it, or their Bolt parent quote.
+     *
+     * @param string $reference
+     *
+     * @return bool
+     */
+    private function isReferenceBoundToSession($reference)
+    {
+        $reference = (string)$reference;
+        if (!ctype_digit($reference)) {
+            return false;
+        }
+
+        $checkoutSession = $this->sessionHelper->getCheckoutSession();
+        if (!$checkoutSession) {
+            return false;
+        }
+
+        $sessionQuoteIds = array_unique(array_filter([
+            (string)$checkoutSession->getQuoteId(),
+            (string)$checkoutSession->getLastQuoteId(),
+            (string)$checkoutSession->getLastSuccessQuoteId(),
+        ]));
+
+        foreach ($sessionQuoteIds as $sessionQuoteId) {
+            if ($sessionQuoteId === $reference) {
+                return true;
+            }
+            // The session may hold the immutable (child) quote while Bolt refers to its parent
+            $sessionQuote = $this->cartHelper->getQuoteById($sessionQuoteId);
+            if ($sessionQuote && (string)$sessionQuote->getBoltParentQuoteId() === $reference) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Only a guest order placed with the verified SSO email may be moved into the SSO customer's account
+     *
+     * @param \Magento\Sales\Api\Data\OrderInterface $order
+     * @param array                                    $payload verified id_token payload
+     *
+     * @return bool
+     */
+    private function canAssignOrderToCustomer($order, $payload)
+    {
+        if ($order->getCustomerId()) {
+            return false;
+        }
+
+        if (empty($payload['email_verified']) || empty($payload['email'])) {
+            return false;
+        }
+
+        $orderEmail = strtolower(trim((string)$order->getCustomerEmail()));
+        return $orderEmail !== '' && $orderEmail === strtolower(trim((string)$payload['email']));
     }
 
     /**

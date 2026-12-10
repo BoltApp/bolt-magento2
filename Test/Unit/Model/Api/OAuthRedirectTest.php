@@ -24,9 +24,14 @@ use Bolt\Boltpay\Model\Api\OAuthRedirect;
 use Bolt\Boltpay\Test\Unit\BoltTestCase;
 use Bolt\Boltpay\Test\Unit\TestHelper;
 use Bolt\Boltpay\Test\Unit\TestUtils;
+use Magento\Checkout\Model\Session as CheckoutSession;
+use Magento\Customer\Api\CustomerRepositoryInterface;
+use Magento\Customer\Api\Data\CustomerInterfaceFactory;
 use Magento\Framework\App\ObjectManager;
 use Magento\Framework\Exception\NoSuchEntityException;
 use Magento\Framework\Webapi\Exception as WebapiException;
+use Magento\Quote\Model\Quote;
+use Magento\Store\Model\StoreManagerInterface;
 use Magento\TestFramework\Helper\Bootstrap;
 use PHPUnit\Framework\Attributes\Test;
 
@@ -46,12 +51,28 @@ class OAuthRedirectTest extends BoltTestCase
     private $objectManager;
 
     /**
+     * @var CheckoutSession
+     */
+    private $checkoutSession;
+
+    /**
      * @inheritdoc
      */
     public function setUpInternal()
     {
         $this->objectManager = Bootstrap::getObjectManager();
         $this->oAuthRedirect = $this->objectManager->create(OAuthRedirect::class);
+        // the same session object the endpoint reads through the Bolt session helper
+        $this->checkoutSession = $this->objectManager->get(\Bolt\Boltpay\Helper\Session::class)->getCheckoutSession();
+        $this->checkoutSession->clearStorage();
+    }
+
+    /**
+     * @inheritdoc
+     */
+    protected function tearDownInternal()
+    {
+        $this->checkoutSession->clearStorage();
     }
 
     /**
@@ -173,5 +194,344 @@ class OAuthRedirectTest extends BoltTestCase
         TestHelper::setProperty($this->oAuthRedirect, 'ssoHelper', $ssoHelper);
         $this->oAuthRedirect->login('code', 'scope', 'state', '');
         $this->assertEquals('t@t.com', TestHelper::getProperty($this->oAuthRedirect, 'customerSession')->getCustomer()->getEmail());
+    }
+
+    /**
+     * @test
+     */
+    #[Test]
+    public function login_doesNotReassignOrder_ifReferenceIsNotInCheckoutSession()
+    {
+        $email = $this->uniqueEmail();
+        $quote = TestUtils::createQuote();
+        $order = $this->createGuestOrder($quote->getId(), $email);
+
+        // The order is not this shopper's: nothing in their checkout session refers to it
+        $this->loginWithBoltSSO($email, true, $quote->getId());
+
+        $order = TestUtils::getOrderById($order->getId());
+        $this->assertEmpty($order->getCustomerId());
+        $this->assertEquals(1, (int)$order->getCustomerIsGuest());
+    }
+
+    /**
+     * @test
+     */
+    #[Test]
+    public function login_doesNotAttachQuote_ifReferenceIsNotInCheckoutSession()
+    {
+        $quote = TestUtils::createQuote();
+
+        $this->loginWithBoltSSO($this->uniqueEmail(), true, $quote->getId());
+
+        $this->assertEmpty($this->reloadQuote($quote->getId())->getCustomerId());
+    }
+
+    /**
+     * @test
+     */
+    #[Test]
+    public function login_doesNotReassignOrder_ifReferenceIsNotNumeric()
+    {
+        $email = $this->uniqueEmail();
+        $quote = TestUtils::createQuote();
+        $order = $this->createGuestOrder($quote->getId(), $email);
+        $this->checkoutSession->setLastSuccessQuoteId($quote->getId());
+
+        $this->loginWithBoltSSO($email, true, $quote->getId() . ' OR 1=1');
+
+        $this->assertEmpty(TestUtils::getOrderById($order->getId())->getCustomerId());
+    }
+
+    /**
+     * @test
+     */
+    #[Test]
+    public function login_doesNotReassignRegisteredCustomerOrder()
+    {
+        $email = $this->uniqueEmail();
+        $owner = $this->createCustomer($this->uniqueEmail());
+        $quote = TestUtils::createQuote();
+        $order = $this->createGuestOrder($quote->getId(), $email, [
+            'customer_id' => $owner->getId(),
+            'customer_is_guest' => 0,
+        ]);
+        $this->checkoutSession->setLastSuccessQuoteId($quote->getId());
+
+        $this->loginWithBoltSSO($email, true, $quote->getId());
+
+        $this->assertEquals($owner->getId(), TestUtils::getOrderById($order->getId())->getCustomerId());
+    }
+
+    /**
+     * @test
+     */
+    #[Test]
+    public function login_doesNotReassignGuestOrder_ifEmailDoesNotMatch()
+    {
+        $quote = TestUtils::createQuote();
+        $order = $this->createGuestOrder($quote->getId(), $this->uniqueEmail());
+        $this->checkoutSession->setLastSuccessQuoteId($quote->getId());
+
+        $this->loginWithBoltSSO($this->uniqueEmail(), true, $quote->getId());
+
+        $this->assertEmpty(TestUtils::getOrderById($order->getId())->getCustomerId());
+    }
+
+    /**
+     * @test
+     */
+    #[Test]
+    public function login_doesNotReassignGuestOrder_ifEmailIsNotVerified()
+    {
+        $email = $this->uniqueEmail();
+        $quote = TestUtils::createQuote();
+        $order = $this->createGuestOrder($quote->getId(), $email);
+        $this->checkoutSession->setLastSuccessQuoteId($quote->getId());
+
+        $this->loginWithBoltSSO($email, false, $quote->getId());
+
+        $this->assertEmpty(TestUtils::getOrderById($order->getId())->getCustomerId());
+    }
+
+    /**
+     * @test
+     */
+    #[Test]
+    public function login_reassignsGuestOrder_ifReferenceIsInSessionAndEmailMatches()
+    {
+        $email = $this->uniqueEmail();
+        $quote = TestUtils::createQuote();
+        $order = $this->createGuestOrder($quote->getId(), strtoupper($email));
+        $this->checkoutSession->setLastSuccessQuoteId($quote->getId());
+
+        $this->loginWithBoltSSO($email, true, $quote->getId());
+
+        $customerId = $this->getLoggedInCustomerId();
+        $order = TestUtils::getOrderById($order->getId());
+        $this->assertNotEmpty($customerId);
+        $this->assertEquals($customerId, $order->getCustomerId());
+        $this->assertEquals(0, (int)$order->getCustomerIsGuest());
+    }
+
+    /**
+     * @test
+     */
+    #[Test]
+    public function login_reassignsGuestOrder_ifSessionHoldsImmutableQuoteOfReference()
+    {
+        $email = $this->uniqueEmail();
+        $parentQuote = TestUtils::createQuote();
+        $immutableQuote = TestUtils::createQuote(['bolt_parent_quote_id' => $parentQuote->getId()]);
+        $order = $this->createGuestOrder($parentQuote->getId(), $email);
+        $this->checkoutSession->setLastQuoteId($immutableQuote->getId());
+
+        $this->loginWithBoltSSO($email, true, $parentQuote->getId());
+
+        $this->assertEquals($this->getLoggedInCustomerId(), TestUtils::getOrderById($order->getId())->getCustomerId());
+    }
+
+    /**
+     * @test
+     */
+    #[Test]
+    public function login_attachesQuote_ifReferenceIsTheSessionQuote()
+    {
+        $quote = TestUtils::createQuote(['is_active' => 1]);
+        $this->checkoutSession->setQuoteId($quote->getId());
+
+        $this->loginWithBoltSSO($this->uniqueEmail(), true, $quote->getId());
+
+        $this->assertEquals($this->getLoggedInCustomerId(), $this->reloadQuote($quote->getId())->getCustomerId());
+    }
+
+    /**
+     * @test
+     */
+    #[Test]
+    public function login_leavesSessionCartAlone_ifReferenceIsNotInCheckoutSession()
+    {
+        $sessionQuote = TestUtils::createQuote(['is_active' => 1]);
+        $otherQuote = TestUtils::createQuote();
+        $this->checkoutSession->setQuoteId($sessionQuote->getId());
+
+        // e.g. a product page checkout cart, which Bolt creates outside the shopper's session
+        $this->loginWithBoltSSO($this->uniqueEmail(), true, $otherQuote->getId());
+
+        $this->assertEmpty($this->reloadQuote($sessionQuote->getId())->getCustomerId());
+        $this->assertEmpty($this->reloadQuote($otherQuote->getId())->getCustomerId());
+    }
+
+    /**
+     * Run a successful Bolt SSO login whose verified id_token carries the given email
+     *
+     * @param string $email
+     * @param bool   $emailVerified
+     * @param string $reference
+     */
+    private function loginWithBoltSSO($email, $emailVerified, $reference)
+    {
+        TestUtils::saveFeatureSwitch(
+            Definitions::M2_ENABLE_BOLT_SSO,
+            true
+        );
+        $ssoHelper = $this->createMock(SSOHelper::class);
+        $ssoHelper->method('getOAuthConfiguration')->willReturn(['clientid', 'clientsecret', 'boltpublickey']);
+        $ssoHelper->method('exchangeToken')->willReturn((object)['access_token' => 'test access token', 'id_token' => 'test id token']);
+        $ssoHelper->method('parseAndValidateJWT')->willReturn([
+            'sub' => 'sub-' . $email,
+            'first_name' => 'first',
+            'last_name' => 'last',
+            'email' => $email,
+            'email_verified' => $emailVerified
+        ]);
+        TestHelper::setProperty($this->oAuthRedirect, 'ssoHelper', $ssoHelper);
+        $this->oAuthRedirect->login('code', 'scope', 'state', (string)$reference);
+    }
+
+    /**
+     * @return int|null
+     */
+    private function getLoggedInCustomerId()
+    {
+        return TestHelper::getProperty($this->oAuthRedirect, 'customerSession')->getCustomerId();
+    }
+
+    /**
+     * @return string
+     */
+    private function uniqueEmail()
+    {
+        return 'sso-' . uniqid('', true) . '@example.com';
+    }
+
+    /**
+     * @param int    $quoteId
+     * @param string $email
+     * @param array  $data
+     *
+     * @return \Magento\Sales\Model\Order
+     */
+    private function createGuestOrder($quoteId, $email, $data = [])
+    {
+        return TestUtils::createDumpyOrder(
+            array_merge(['quote_id' => $quoteId], $data),
+            [
+                'firstname' => 'John',
+                'lastname' => 'McCombs',
+                'street' => '4553 Annalee Way',
+                'city' => 'Knoxville',
+                'postcode' => '37921',
+                'telephone' => '111111111',
+                'country_id' => 'US',
+                'region_id' => '56',
+                'email' => $email,
+            ]
+        );
+    }
+
+    /**
+     * @param string $email
+     *
+     * @return \Magento\Customer\Api\Data\CustomerInterface
+     */
+    private function createCustomer($email)
+    {
+        $store = $this->objectManager->get(StoreManagerInterface::class)->getStore();
+        $customer = $this->objectManager->get(CustomerInterfaceFactory::class)->create();
+        $customer->setWebsiteId($store->getWebsiteId());
+        $customer->setStoreId($store->getId());
+        $customer->setFirstname('Order');
+        $customer->setLastname('Owner');
+        $customer->setEmail($email);
+        return $this->objectManager->get(CustomerRepositoryInterface::class)->save($customer);
+    }
+
+    /**
+     * @param int $quoteId
+     *
+     * @return Quote
+     */
+    private function reloadQuote($quoteId)
+    {
+        return $this->objectManager->create(Quote::class)->loadByIdWithoutStore($quoteId);
+    }
+
+    // The two attack tests below come from PR #2024 (Santhosh Charan Murarishetty)
+
+    /**
+     * Logs in the Bolt shopper t@t.com with the given reference
+     *
+     * @param string   $reference
+     * @param int|null $sessionQuoteId the cart held by the browser session making the request
+     *
+     * @return int id of the logged in customer
+     */
+    private function loginWithReference($reference, $sessionQuoteId = null)
+    {
+        TestUtils::saveFeatureSwitch(Definitions::M2_ENABLE_BOLT_SSO, true);
+        $ssoHelper = $this->createMock(SSOHelper::class);
+        $ssoHelper->method('getOAuthConfiguration')->willReturn(['clientid', 'clientsecret', 'boltpublickey']);
+        $ssoHelper->method('exchangeToken')->willReturn((object)['access_token' => 'token', 'id_token' => 'id token']);
+        $ssoHelper->method('parseAndValidateJWT')->willReturn([
+            'sub' => 'abc',
+            'first_name' => 'first',
+            'last_name' => 'last',
+            'email' => 't@t.com',
+            'email_verified' => true
+        ]);
+        TestHelper::setProperty($this->oAuthRedirect, 'ssoHelper', $ssoHelper);
+        // the checkout session is shared with the rest of the suite, so its cart is put back afterwards
+        $checkoutSession = $this->objectManager->get(\Magento\Checkout\Model\Session::class);
+        $previousQuoteId = $checkoutSession->getQuoteId();
+        $checkoutSession->setQuoteId($sessionQuoteId);
+        try {
+            $this->oAuthRedirect->login('code', 'scope', 'state', (string)$reference);
+        } finally {
+            $checkoutSession->setQuoteId($previousQuoteId);
+        }
+        return TestHelper::getProperty($this->oAuthRedirect, 'customerSession')->getCustomerId();
+    }
+
+    /**
+     * @test
+     * that a reference naming somebody else's guest order and cart leaves both untouched
+     */
+    #[Test]
+    public function login_withReferenceOfAnotherShoppersOrderAndCart_linksNeither()
+    {
+        $quote = TestUtils::createQuote();
+        $order = TestUtils::createDumpyOrder(['quote_id' => $quote->getId()]);
+
+        $this->loginWithReference($quote->getId());
+
+        $savedOrder = TestUtils::getOrderById($order->getId());
+        static::assertEmpty($savedOrder->getCustomerId());
+        static::assertEquals(1, $savedOrder->getCustomerIsGuest());
+        static::assertEmpty(TestUtils::getQuoteById($quote->getId())->getCustomerId());
+        TestUtils::cleanupSharedFixtures([$order]);
+    }
+
+    /**
+     * @test
+     * that an order already on another customer's account is not moved
+     */
+    #[Test]
+    public function login_withReferenceOfAnotherCustomersOrder_doesNotMoveIt()
+    {
+        $store = $this->objectManager->get(\Magento\Store\Model\StoreManagerInterface::class)->getStore();
+        $owner = $this->objectManager->create(\Magento\Customer\Model\Customer::class);
+        $owner->setWebsiteId($store->getWebsiteId())->setStoreId($store->getId())->setGroupId(1)
+            ->setEmail(uniqid('owner') . '@t.com')->setFirstname('Order')->setLastname('Owner')->save();
+        $quote = TestUtils::createQuote();
+        $order = TestUtils::createDumpyOrder(
+            ['quote_id' => $quote->getId(), 'customer_id' => $owner->getId(), 'customer_is_guest' => 0, 'customer_email' => 't@t.com']
+        );
+
+        $this->loginWithReference($quote->getId(), $quote->getId());
+
+        static::assertEquals($owner->getId(), TestUtils::getOrderById($order->getId())->getCustomerId());
+        TestUtils::cleanupSharedFixtures([$order]);
+        $owner->delete();
     }
 }
