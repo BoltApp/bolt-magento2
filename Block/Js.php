@@ -613,6 +613,16 @@ class Js extends Template
     }
 
     /**
+     * URL the storefront posts to for the OAuth state of a Bolt SSO login
+     *
+     * @return string
+     */
+    public function getSsoStateUrl()
+    {
+        return $this->getUrl(Config::SSO_STATE_ACTION);
+    }
+
+    /**
      * Return true if Order Management is enabled
      *
      * @return bool
