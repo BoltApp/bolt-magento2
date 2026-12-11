@@ -41,12 +41,11 @@ class SSOStateHelperTest extends BoltTestCase
     public function setUpInternal()
     {
         $this->sessionData = [];
-        $customerSession = $this->getMockBuilder(CustomerSession::class)
-            ->disableOriginalConstructor()
-            // setData and unsetData reach the session storage through __call
-            ->onlyMethods(['getData'])
-            ->addMethods(['setData', 'unsetData'])
-            ->getMock();
+        // setData and unsetData reach the session storage through __call
+        $customerSession = $this->createPartialMockWithMethods(
+            CustomerSession::class,
+            ['getData', 'setData', 'unsetData']
+        );
         $customerSession->method('setData')->willReturnCallback(function ($key, $value) use ($customerSession) {
             $this->sessionData[$key] = $value;
             return $customerSession;
