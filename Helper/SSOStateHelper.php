@@ -41,8 +41,11 @@ class SSOStateHelper
 
     public const RESULT_MISMATCH = 'mismatch';
 
-    /** The session holds no unexpired state: Bolt never asked this page for one. */
+    /** The session holds no state: Bolt never asked this page for one. */
     public const RESULT_NONE_ISSUED = 'none_issued';
+
+    /** Every state the session issued has passed its lifetime. */
+    public const RESULT_EXPIRED = 'expired';
 
     /**
      * @var CustomerSession
@@ -89,8 +92,9 @@ class SSOStateHelper
     {
         $states = $this->getOutstanding();
         if (!$states) {
+            $hadStates = !empty($this->customerSession->getData(self::SESSION_KEY));
             $this->customerSession->unsetData(self::SESSION_KEY);
-            return self::RESULT_NONE_ISSUED;
+            return $hadStates ? self::RESULT_EXPIRED : self::RESULT_NONE_ISSUED;
         }
 
         $matched = null;

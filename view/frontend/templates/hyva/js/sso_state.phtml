@@ -20,6 +20,7 @@
  * Lets Bolt's scripts ask the store for the OAuth state of a Bolt SSO login
  *
  * @var \Bolt\Boltpay\Block\Js $block
+ * @var \Magento\Framework\View\Helper\SecureHtmlRenderer $secureRenderer
  */
 if ($block->shouldDisableBoltCheckout()) {
     return;
@@ -27,14 +28,19 @@ if ($block->shouldDisableBoltCheckout()) {
 if (!$block->isBoltSSOEnabled()) {
     return;
 }
+$stateUrl = json_encode($block->getSsoStateUrl());
 ?>
-<script>
+<?php $scriptString = <<<script
 (function () {
     'use strict';
 
-    var stateUrl = <?= /* @noEscape */ json_encode($block->getSsoStateUrl()) ?>;
+    var stateUrl = {$stateUrl};
 
     function getFormKey() {
+        // Hyva creates the form_key cookie on first use, so a cached first visit has none yet
+        if (window.hyva && typeof window.hyva.getFormKey === 'function') {
+            return window.hyva.getFormKey();
+        }
         var match = document.cookie.match(/(?:^|;\s*)form_key=([^;]*)/);
         return match ? decodeURIComponent(match[1]) : '';
     }
@@ -69,4 +75,6 @@ if (!$block->isBoltSSOEnabled()) {
         });
     };
 })();
-</script>
+script;
+?>
+<?= /* @noEscape */ $secureRenderer->renderTag('script', ['type' => 'text/javascript'], $scriptString, false) ?>

@@ -113,10 +113,12 @@ class SSOStateHelperTest extends BoltTestCase
      * @test
      */
     #[Test]
-    public function consume_ignoresExpiredStates()
+    public function consume_reportsExpired_whenEveryIssuedStateHasExpired()
     {
         $this->sessionData[SSOStateHelper::SESSION_KEY] = ['expiredstate' => time() - 1];
 
+        static::assertSame(SSOStateHelper::RESULT_EXPIRED, $this->ssoStateHelper->consume('expiredstate'));
+        static::assertArrayNotHasKey(SSOStateHelper::SESSION_KEY, $this->sessionData);
         static::assertSame(SSOStateHelper::RESULT_NONE_ISSUED, $this->ssoStateHelper->consume('expiredstate'));
     }
 
