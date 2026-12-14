@@ -522,10 +522,12 @@ class OAuthRedirect implements OAuthRedirectInterface
     }
 
     /**
-     * Only a guest order placed with the verified SSO email may be moved into the SSO customer's account
+     * Only a guest order placed with the SSO email may be moved into the SSO customer's account. The email need
+     * not be verified yet (a Bolt account created right after payment is not); the reference is already bound to
+     * this shopper's checkout session, which is what stops another shopper's order being claimed.
      *
      * @param \Magento\Sales\Api\Data\OrderInterface $order
-     * @param array                                    $payload verified id_token payload
+     * @param array                                    $payload id_token payload
      *
      * @return bool
      */
@@ -535,7 +537,7 @@ class OAuthRedirect implements OAuthRedirectInterface
             return false;
         }
 
-        if (empty($payload['email_verified']) || empty($payload['email'])) {
+        if (empty($payload['email'])) {
             return false;
         }
 

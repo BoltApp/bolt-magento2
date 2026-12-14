@@ -282,12 +282,28 @@ class OAuthRedirectTest extends BoltTestCase
      * @test
      */
     #[Test]
-    public function login_doesNotReassignGuestOrder_ifEmailIsNotVerified()
+    public function login_reassignsGuestOrder_ifEmailMatchesButIsNotVerifiedYet()
     {
+        // e.g. a Bolt account created right after paying for this session's order
         $email = $this->uniqueEmail();
         $quote = TestUtils::createQuote();
         $order = $this->createGuestOrder($quote->getId(), $email);
         $this->checkoutSession->setLastSuccessQuoteId($quote->getId());
+
+        $this->loginWithBoltSSO($email, false, $quote->getId());
+
+        $this->assertEquals($this->getLoggedInCustomerId(), TestUtils::getOrderById($order->getId())->getCustomerId());
+    }
+
+    /**
+     * @test
+     */
+    #[Test]
+    public function login_doesNotReassignGuestOrder_ifEmailIsNotVerifiedAndReferenceIsNotInSession()
+    {
+        $email = $this->uniqueEmail();
+        $quote = TestUtils::createQuote();
+        $order = $this->createGuestOrder($quote->getId(), $email);
 
         $this->loginWithBoltSSO($email, false, $quote->getId());
 
