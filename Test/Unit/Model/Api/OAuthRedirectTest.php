@@ -61,6 +61,7 @@ class OAuthRedirectTest extends BoltTestCase
     public function tearDownInternal()
     {
         TestUtils::saveFeatureSwitch(Definitions::M2_ENFORCE_SSO_STATE, false);
+        TestUtils::saveFeatureSwitch(Definitions::M2_REPORT_SSO_STATE_NOT_ISSUED, false);
         $this->objectManager->get(\Magento\Customer\Model\Session::class)->unsetData(SSOStateHelper::SESSION_KEY);
     }
 
@@ -266,5 +267,42 @@ class OAuthRedirectTest extends BoltTestCase
         $this->oAuthRedirect->login('code', 'scope', 'otherstate', '');
 
         $this->assertEquals('t@t.com', TestHelper::getProperty($this->oAuthRedirect, 'customerSession')->getCustomer()->getEmail());
+    }
+
+    /**
+     * @test
+     */
+    #[Test]
+    public function login_goesOnAndIsReported_whenTheSessionIssuedNoStateAndReportingIsOn()
+    {
+        TestUtils::saveFeatureSwitch(Definitions::M2_ENABLE_BOLT_SSO, true);
+        TestUtils::saveFeatureSwitch(Definitions::M2_ENFORCE_SSO_STATE, false);
+        TestUtils::saveFeatureSwitch(Definitions::M2_REPORT_SSO_STATE_NOT_ISSUED, true);
+        $this->mockSuccessfulTokenExchange();
+        $bugsnag = $this->createMock(\Bolt\Boltpay\Helper\Bugsnag::class);
+        $bugsnag->expects(static::once())->method('notifyError')
+            ->with('OAuthRedirect', 'SSO state check failed (none_issued), not enforced');
+        TestHelper::setProperty($this->oAuthRedirect, 'bugsnag', $bugsnag);
+
+        $this->oAuthRedirect->login('code', 'scope', 'somestate', '');
+
+        $this->assertEquals('t@t.com', TestHelper::getProperty($this->oAuthRedirect, 'customerSession')->getCustomer()->getEmail());
+    }
+
+    /**
+     * @test
+     */
+    #[Test]
+    public function login_isNotReported_whenTheSessionIssuedNoStateAndReportingIsOff()
+    {
+        TestUtils::saveFeatureSwitch(Definitions::M2_ENABLE_BOLT_SSO, true);
+        TestUtils::saveFeatureSwitch(Definitions::M2_ENFORCE_SSO_STATE, false);
+        TestUtils::saveFeatureSwitch(Definitions::M2_REPORT_SSO_STATE_NOT_ISSUED, false);
+        $this->mockSuccessfulTokenExchange();
+        $bugsnag = $this->createMock(\Bolt\Boltpay\Helper\Bugsnag::class);
+        $bugsnag->expects(static::never())->method('notifyError');
+        TestHelper::setProperty($this->oAuthRedirect, 'bugsnag', $bugsnag);
+
+        $this->oAuthRedirect->login('code', 'scope', 'somestate', '');
     }
 }

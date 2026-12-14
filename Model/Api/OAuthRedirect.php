@@ -497,8 +497,12 @@ class OAuthRedirect implements OAuthRedirectInterface
         }
 
         $enforced = $this->deciderHelper->isSSOStateEnforced();
-        // "none_issued" is the normal case while Bolt's scripts do not ask the store for a state
-        if ($enforced || $result !== SSOStateHelper::RESULT_NONE_ISSUED) {
+        // "none_issued" is the normal case while Bolt's scripts do not ask the store for a state,
+        // so it is reported only once a switch says Bolt sends store states to this store
+        if ($enforced
+            || $result !== SSOStateHelper::RESULT_NONE_ISSUED
+            || $this->deciderHelper->isSSOStateNotIssuedReported()
+        ) {
             $this->bugsnag->notifyError(
                 'OAuthRedirect',
                 'SSO state check failed (' . $result . '), ' . ($enforced ? 'login refused' : 'not enforced')

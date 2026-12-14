@@ -315,6 +315,11 @@ class Decider extends AbstractHelper
         return $this->isSwitchEnabled(Definitions::M2_ENFORCE_SSO_STATE);
     }
 
+    public function isSSOStateNotIssuedReported()
+    {
+        return $this->isSwitchEnabled(Definitions::M2_REPORT_SSO_STATE_NOT_ISSUED);
+    }
+
     public function isCustomizableOptionsSupport()
     {
         return $this->isSwitchEnabled(Definitions::M2_CUSTOMIZABLE_OPTIONS_SUPPORT);
