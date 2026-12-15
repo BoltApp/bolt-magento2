@@ -114,6 +114,13 @@ class Save extends Action
                 throw new Exception('save and update order call failed');
             }
 
+            // The shopper may have logged in with Bolt SSO for this order before it was saved here
+            try {
+                $this->orderHelper->linkSsoPendingOrder($order);
+            } catch (Exception $e) {
+                $this->bugsnag->notifyException($e);
+            }
+
             if ($sessionQuote && $sessionQuote->getId() != $quote->getId()) {
                 // If we had quote linked to session and it's not immutableQuote
                 // then we in product page, non-pre-auth checkout flow

@@ -314,4 +314,39 @@ class SessionTest extends BoltTestCase
         TestHelper::setInaccessibleProperty($this->session, 'appState', $appState);
         $this->assertEquals($adminCheckoutSession, $this->session->getCheckoutSession());
     }
+
+    /**
+     * @test
+     */
+    #[Test]
+    public function takeSsoPendingOrderLink_returnsLinkOnceAndOnlyForItsQuote()
+    {
+        $checkoutSession = TestHelper::getProperty($this->session, 'checkoutSession');
+        $customer = $this->objectManager->create(\Magento\Customer\Api\Data\CustomerInterfaceFactory::class)->create();
+        $customer->setId(42)->setEmail('sso@example.com')->setFirstname('F')->setLastname('L')->setGroupId(1);
+
+        $this->session->setSsoPendingOrderLink('1001', $customer);
+
+        $this->assertNull($this->session->takeSsoPendingOrderLink('1002'));
+        $link = $this->session->takeSsoPendingOrderLink(1001);
+        $this->assertEquals(42, $link['customer_id']);
+        $this->assertEquals('sso@example.com', $link['email']);
+        $this->assertNull($this->session->takeSsoPendingOrderLink('1001'));
+        $this->assertNull($checkoutSession->getBoltSsoPendingOrderLink());
+    }
+
+    /**
+     * @test
+     */
+    #[Test]
+    public function takeSsoPendingOrderLink_returnsNullWhenExpired()
+    {
+        $checkoutSession = TestHelper::getProperty($this->session, 'checkoutSession');
+        $checkoutSession->setBoltSsoPendingOrderLink(
+            ['quote_id' => '1001', 'customer_id' => 42, 'email' => 'sso@example.com', 'expires_at' => time() - 1]
+        );
+
+        $this->assertNull($this->session->takeSsoPendingOrderLink('1001'));
+        $this->assertNull($checkoutSession->getBoltSsoPendingOrderLink());
+    }
 }
