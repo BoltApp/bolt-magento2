@@ -4978,4 +4978,85 @@ class OrderTest extends BoltTestCase
         self::assertEquals(\Magento\Customer\Api\Data\GroupInterface::NOT_LOGGED_IN_ID, $quote->getCustomerGroupId());
         TestUtils::cleanupFeatureSwitch($featureSwitch);
     }
+
+    /**
+     * @param string $email
+     *
+     * @return \Magento\Sales\Model\Order
+     */
+    private function createSsoGuestOrder($email, $data = [])
+    {
+        $quote = TestUtils::createQuote();
+        return TestUtils::createDumpyOrder(
+            array_merge(['quote_id' => $quote->getId()], $data),
+            [
+                'firstname' => 'John', 'lastname' => 'McCombs', 'street' => '4553 Annalee Way',
+                'city' => 'Knoxville', 'postcode' => '37921', 'telephone' => '111111111',
+                'country_id' => 'US', 'region_id' => '56', 'email' => $email,
+            ]
+        );
+    }
+
+    /**
+     * @param int    $quoteId
+     * @param string $email
+     *
+     * @return int id of the customer the link points to
+     */
+    private function setSsoPendingOrderLink($quoteId, $email)
+    {
+        $customer = $this->objectManager->get(\Magento\Customer\Api\Data\CustomerInterfaceFactory::class)->create();
+        $customer->setWebsiteId($this->websiteId)->setStoreId($this->storeId)
+            ->setFirstname('Sso')->setLastname('Shopper')->setEmail(uniqid('sso', true) . '@example.com');
+        $customer = $this->objectManager->get(\Magento\Customer\Api\CustomerRepositoryInterface::class)->save($customer);
+        $this->objectManager->get(\Magento\Checkout\Model\Session::class)->setBoltSsoPendingOrderLink([
+            'quote_id' => (string)$quoteId, 'customer_id' => $customer->getId(), 'email' => $email, 'firstname' => 'Sso',
+            'middlename' => null, 'lastname' => 'Shopper', 'group_id' => 1, 'expires_at' => time() + 60,
+        ]);
+        return $customer->getId();
+    }
+
+    /**
+     * @test
+     */
+    #[Test]
+    public function linkSsoPendingOrder_linksGuestOrderOfThisSessionWithMatchingEmail()
+    {
+        $order = $this->createSsoGuestOrder('Sso@Example.com');
+        $customerId = $this->setSsoPendingOrderLink($order->getQuoteId(), 'sso@example.com');
+
+        static::assertTrue($this->orderHelper->linkSsoPendingOrder($order));
+        static::assertEquals($customerId, TestUtils::getOrderById($order->getId())->getCustomerId());
+        static::assertEquals(0, (int)$order->getCustomerIsGuest());
+        TestUtils::cleanupSharedFixtures([$order]);
+    }
+
+    /**
+     * @test
+     */
+    #[Test]
+    public function linkSsoPendingOrder_doesNotLinkOrderWithAnotherEmail()
+    {
+        $order = $this->createSsoGuestOrder('someone-else@example.com');
+        $this->setSsoPendingOrderLink($order->getQuoteId(), 'sso@example.com');
+
+        static::assertFalse($this->orderHelper->linkSsoPendingOrder($order));
+        static::assertEmpty($order->getCustomerId());
+        TestUtils::cleanupSharedFixtures([$order]);
+    }
+
+    /**
+     * @test
+     */
+    #[Test]
+    public function linkSsoPendingOrder_doesNotLinkOrderOfAnotherQuote()
+    {
+        $order = $this->createSsoGuestOrder('sso@example.com');
+        $this->setSsoPendingOrderLink($order->getQuoteId() + 1, 'sso@example.com');
+
+        static::assertFalse($this->orderHelper->linkSsoPendingOrder($order));
+        static::assertEmpty($order->getCustomerId());
+        TestUtils::cleanupSharedFixtures([$order]);
+        $this->objectManager->get(\Magento\Checkout\Model\Session::class)->unsBoltSsoPendingOrderLink();
+    }
 }

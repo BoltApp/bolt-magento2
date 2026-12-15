@@ -409,6 +409,11 @@ class OAuthRedirect implements OAuthRedirectInterface
                     'OAuthRedirect',
                     'reference ' . $reference . ' does not match the checkout session, ignoring it'
                 );
+                // Product page checkout: Bolt can log the shopper in before the store page saves the order
+                // they just paid for. Order/Save links it then, if it is saved in this same session.
+                if (ctype_digit((string)$reference)) {
+                    $this->sessionHelper->setSsoPendingOrderLink($reference, $customer);
+                }
             }
 
             if ($referenceBound) {

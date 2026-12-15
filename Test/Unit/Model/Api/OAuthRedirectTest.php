@@ -379,6 +379,24 @@ class OAuthRedirectTest extends BoltTestCase
     }
 
     /**
+     * @test
+     */
+    #[Test]
+    public function login_remembersUnboundReferenceForOrderSave()
+    {
+        // product page checkout: Bolt logs the shopper in before the store page saves the paid order
+        $quote = TestUtils::createQuote();
+        $email = $this->uniqueEmail();
+
+        $this->loginWithBoltSSO($email, false, $quote->getId());
+
+        $link = $this->objectManager->get(\Bolt\Boltpay\Helper\Session::class)
+            ->takeSsoPendingOrderLink($quote->getId());
+        $this->assertEquals($this->getLoggedInCustomerId(), $link['customer_id']);
+        $this->assertEquals($email, $link['email']);
+    }
+
+    /**
      * Run a successful Bolt SSO login whose verified id_token carries the given email
      *
      * @param string $email
