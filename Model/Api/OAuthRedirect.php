@@ -412,10 +412,30 @@ class OAuthRedirect implements OAuthRedirectInterface
                 }
             }
 
-            // The reference parameter is actually the Bolt Parent Quote ID
-            if ($reference !== '') {
+            // The reference parameter is actually the Bolt Parent Quote ID. It arrives in the query string,
+            // so it is only trusted when it names a quote held by the shopper's own checkout session.
+            // Otherwise no order or cart is linked; the login itself still completes.
+            $referenceBound = $reference !== '' && $this->isReferenceBoundToSession($reference);
+            if ($reference !== '' && !$referenceBound) {
+                $this->bugsnag->notifyError(
+                    'OAuthRedirect',
+                    'reference ' . $reference . ' does not match the checkout session, ignoring it'
+                );
+                // Product page checkout: Bolt can log the shopper in before the store page saves the order
+                // they just paid for. Order/Save links it then, if it is saved in this same session.
+                if (ctype_digit((string)$reference)) {
+                    $this->sessionHelper->setSsoPendingOrderLink($reference, $customer);
+                }
+            }
+
+            if ($referenceBound) {
                 $order = $this->cartHelper->getOrderByQuoteId($reference);
-                if ($order !== false) {
+                if ($order !== false && !$this->canAssignOrderToCustomer($order, $payload)) {
+                    $this->bugsnag->notifyError(
+                        'OAuthRedirect',
+                        'order for reference ' . $reference . ' is not a guest order for the verified SSO email'
+                    );
+                } elseif ($order !== false) {
                     $order->setCustomerId($customer->getId());
                     $order->setCustomerFirstname($customer->getFirstname());
                     $order->setCustomerMiddlename($customer->getMiddlename());
@@ -444,7 +464,7 @@ class OAuthRedirect implements OAuthRedirectInterface
                 } elseif($quote === false) {
                     $this->bugsnag->notifyError("Cannot find quote", "ID: {$reference}");
                 }
-            } else {
+            } elseif ($reference === '') {
                 // user logs in outside of bolt modal but we still need to update quote
                 // if it exists
                 $checkoutSession = $this->sessionHelper->getCheckoutSession();
@@ -511,6 +531,70 @@ class OAuthRedirect implements OAuthRedirectInterface
         if ($enforced) {
             throw new WebapiException(__('Forbidden'), 0, WebapiException::HTTP_FORBIDDEN);
         }
+    }
+
+    /**
+     * Whether the reference (Bolt parent quote id) belongs to the current checkout session:
+     * the session's quote, or the quote of the order just placed in it, or their Bolt parent quote.
+     *
+     * @param string $reference
+     *
+     * @return bool
+     */
+    private function isReferenceBoundToSession($reference)
+    {
+        $reference = (string)$reference;
+        if (!ctype_digit($reference)) {
+            return false;
+        }
+
+        $checkoutSession = $this->sessionHelper->getCheckoutSession();
+        if (!$checkoutSession) {
+            return false;
+        }
+
+        $sessionQuoteIds = array_unique(array_filter([
+            (string)$checkoutSession->getQuoteId(),
+            (string)$checkoutSession->getLastQuoteId(),
+            (string)$checkoutSession->getLastSuccessQuoteId(),
+        ]));
+
+        foreach ($sessionQuoteIds as $sessionQuoteId) {
+            if ($sessionQuoteId === $reference) {
+                return true;
+            }
+            // The session may hold the immutable (child) quote while Bolt refers to its parent
+            $sessionQuote = $this->cartHelper->getQuoteById($sessionQuoteId);
+            if ($sessionQuote && (string)$sessionQuote->getBoltParentQuoteId() === $reference) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Only a guest order placed with the SSO email may be moved into the SSO customer's account. The email need
+     * not be verified yet (a Bolt account created right after payment is not); the reference is already bound to
+     * this shopper's checkout session, which is what stops another shopper's order being claimed.
+     *
+     * @param \Magento\Sales\Api\Data\OrderInterface $order
+     * @param array                                    $payload id_token payload
+     *
+     * @return bool
+     */
+    private function canAssignOrderToCustomer($order, $payload)
+    {
+        if ($order->getCustomerId()) {
+            return false;
+        }
+
+        if (empty($payload['email'])) {
+            return false;
+        }
+
+        $orderEmail = strtolower(trim((string)$order->getCustomerEmail()));
+        return $orderEmail !== '' && $orderEmail === strtolower(trim((string)$payload['email']));
     }
 
     /**
