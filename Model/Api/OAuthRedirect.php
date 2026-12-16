@@ -52,6 +52,8 @@ use Magento\Framework\Data\Form\FormKey;
 use Magento\Framework\App\PageCache\FormKey as CookieFormKey;
 use Magento\Framework\Exception\LocalizedException;
 use Magento\Framework\App\Response\RedirectInterface;
+use Magento\Framework\App\RequestInterface;
+use Magento\Framework\Message\ManagerInterface as MessageManager;
 use Bolt\Boltpay\Block\Js;
 
 class OAuthRedirect implements OAuthRedirectInterface
@@ -197,6 +199,16 @@ class OAuthRedirect implements OAuthRedirectInterface
     private $ssoStateHelper;
 
     /**
+     * @var RequestInterface
+     */
+    private $request;
+
+    /**
+     * @var MessageManager
+     */
+    private $messageManager;
+
+    /**
      * @param Response $response
      * @param DeciderHelper $deciderHelper
      * @param SSOHelper $ssoHelper
@@ -223,6 +235,8 @@ class OAuthRedirect implements OAuthRedirectInterface
      * @param Config $config
      * @param RedirectInterface $redirect
      * @param SSOStateHelper|null $ssoStateHelper
+     * @param RequestInterface|null $request
+     * @param MessageManager|null $messageManager
      */
     public function __construct(
         Response $response,
@@ -250,7 +264,9 @@ class OAuthRedirect implements OAuthRedirectInterface
         CookieFormKey $cookieFormKey,
         Config $config,
         RedirectInterface $redirect,
-        ?SSOStateHelper $ssoStateHelper = null
+        ?SSOStateHelper $ssoStateHelper = null,
+        ?RequestInterface $request = null,
+        ?MessageManager $messageManager = null
     ) {
         $this->response = $response;
         $this->deciderHelper = $deciderHelper;
@@ -279,6 +295,10 @@ class OAuthRedirect implements OAuthRedirectInterface
         $this->redirect = $redirect;
         $this->ssoStateHelper = $ssoStateHelper
             ?: \Magento\Framework\App\ObjectManager::getInstance()->get(SSOStateHelper::class);
+        $this->request = $request
+            ?: \Magento\Framework\App\ObjectManager::getInstance()->get(RequestInterface::class);
+        $this->messageManager = $messageManager
+            ?: \Magento\Framework\App\ObjectManager::getInstance()->get(MessageManager::class);
     }
 
     /**
@@ -339,7 +359,9 @@ class OAuthRedirect implements OAuthRedirectInterface
             throw new WebapiException(__('Bad Request'), 0, WebapiException::HTTP_BAD_REQUEST);
         }
 
-        $this->checkState($state);
+        if (!$this->checkState($state)) {
+            return;
+        }
 
         list($clientID, $clientSecret, $boltPublicKey) = $this->ssoHelper->getOAuthConfiguration();
 
@@ -505,7 +527,13 @@ class OAuthRedirect implements OAuthRedirectInterface
      * and the login goes on. A session that issued no state is not reported then, because that is every
      * login until Bolt's scripts ask the storefront for a state.
      *
+     * A refused login is answered here. A shopper whose browser was sent to this URL goes to the
+     * sign-in page with a message. A call made by Bolt's script gets a 403, so that Bolt can tell
+     * the login failed.
+     *
      * @param string $state
+     *
+     * @return bool false when the login was refused and the shopper was sent to the sign-in page
      *
      * @throws WebapiException
      */
@@ -513,7 +541,7 @@ class OAuthRedirect implements OAuthRedirectInterface
     {
         $result = $this->ssoStateHelper->consume($state);
         if ($result === SSOStateHelper::RESULT_MATCH) {
-            return;
+            return true;
         }
 
         $enforced = $this->deciderHelper->isSSOStateEnforced();
@@ -528,9 +556,30 @@ class OAuthRedirect implements OAuthRedirectInterface
                 'SSO state check failed (' . $result . '), ' . ($enforced ? 'login refused' : 'not enforced')
             );
         }
-        if ($enforced) {
+        if (!$enforced) {
+            return true;
+        }
+        if (!$this->isPageNavigation()) {
             throw new WebapiException(__('Forbidden'), 0, WebapiException::HTTP_FORBIDDEN);
         }
+        $this->messageManager->addErrorMessage(__('We could not sign you in. Please sign in again.'));
+        $this->response->setRedirect($this->url->getUrl('customer/account/login'))->sendResponse();
+        return false;
+    }
+
+    /**
+     * Tells a browser that was sent to this URL apart from a call made by Bolt's script.
+     *
+     * @return bool
+     */
+    private function isPageNavigation()
+    {
+        $fetchMode = $this->request->getHeader('Sec-Fetch-Mode');
+        if ($fetchMode) {
+            return strtolower((string)$fetchMode) === 'navigate';
+        }
+        // browsers that do not send Sec-Fetch-Mode still ask for HTML when they load a page
+        return stripos((string)$this->request->getHeader('Accept'), 'text/html') !== false;
     }
 
     /**

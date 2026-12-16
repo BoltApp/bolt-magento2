@@ -644,12 +644,82 @@ class OAuthRedirectTest extends BoltTestCase
      * @test
      */
     #[Test]
+    public function login_isRefused_whenStateIsEnforcedAndWasAlreadyUsed()
+    {
+        TestUtils::saveFeatureSwitch(Definitions::M2_ENABLE_BOLT_SSO, true);
+        TestUtils::saveFeatureSwitch(Definitions::M2_ENFORCE_SSO_STATE, true);
+        $this->mockSuccessfulTokenExchange();
+        $state = $this->objectManager->get(SSOStateHelper::class)->issue();
+        $this->oAuthRedirect->login('code', 'scope', $state, '');
+
+        $this->expectException(WebapiException::class);
+        $this->expectExceptionMessage('Forbidden');
+        $this->oAuthRedirect->login('code', 'scope', $state, '');
+    }
+
+    /**
+     * @test
+     */
+    #[Test]
+    public function login_isRefusedBeforeTheTokenExchange_whenStateIsEnforcedAndHasExpired()
+    {
+        TestUtils::saveFeatureSwitch(Definitions::M2_ENABLE_BOLT_SSO, true);
+        TestUtils::saveFeatureSwitch(Definitions::M2_ENFORCE_SSO_STATE, true);
+        $ssoHelper = $this->mockSuccessfulTokenExchange();
+        $ssoHelper->expects(static::never())->method('exchangeToken');
+        $this->objectManager->get(\Magento\Customer\Model\Session::class)
+            ->setData(SSOStateHelper::SESSION_KEY, ['expiredstate' => time() - 1]);
+        $bugsnag = $this->createMock(\Bolt\Boltpay\Helper\Bugsnag::class);
+        $bugsnag->expects(static::once())->method('notifyError')
+            ->with('OAuthRedirect', 'SSO state check failed (expired), login refused');
+        TestHelper::setProperty($this->oAuthRedirect, 'bugsnag', $bugsnag);
+
+        $this->expectException(WebapiException::class);
+        $this->expectExceptionMessage('Forbidden');
+        $this->oAuthRedirect->login('code', 'scope', 'expiredstate', '');
+    }
+
+    /**
+     * @test
+     */
+    #[Test]
+    public function login_sendsTheShopperToTheSignInPage_whenARefusedLoginIsAPageNavigation()
+    {
+        TestUtils::saveFeatureSwitch(Definitions::M2_ENABLE_BOLT_SSO, true);
+        TestUtils::saveFeatureSwitch(Definitions::M2_ENFORCE_SSO_STATE, true);
+        $ssoHelper = $this->mockSuccessfulTokenExchange();
+        $ssoHelper->expects(static::never())->method('exchangeToken');
+        $request = $this->createMock(\Magento\Framework\App\Request\Http::class);
+        $request->method('getHeader')->willReturnCallback(function ($name) {
+            return $name === 'Sec-Fetch-Mode' ? 'navigate' : false;
+        });
+        TestHelper::setProperty($this->oAuthRedirect, 'request', $request);
+        $response = $this->createMock(\Magento\Framework\Webapi\Rest\Response::class);
+        $response->expects(static::once())->method('setRedirect')
+            ->with(static::stringContains('customer/account/login'))->willReturnSelf();
+        $response->expects(static::once())->method('sendResponse');
+        TestHelper::setProperty($this->oAuthRedirect, 'response', $response);
+        $messageManager = $this->createMock(\Magento\Framework\Message\ManagerInterface::class);
+        $messageManager->expects(static::once())->method('addErrorMessage');
+        TestHelper::setProperty($this->oAuthRedirect, 'messageManager', $messageManager);
+
+        $this->oAuthRedirect->login('code', 'scope', 'somestate', '');
+    }
+
+    /**
+     * @test
+     */
+    #[Test]
     public function login_goesOn_whenStateDoesNotMatchButIsNotEnforced()
     {
         TestUtils::saveFeatureSwitch(Definitions::M2_ENABLE_BOLT_SSO, true);
         TestUtils::saveFeatureSwitch(Definitions::M2_ENFORCE_SSO_STATE, false);
         $this->mockSuccessfulTokenExchange();
         $this->objectManager->get(SSOStateHelper::class)->issue();
+        $bugsnag = $this->createMock(\Bolt\Boltpay\Helper\Bugsnag::class);
+        $bugsnag->expects(static::once())->method('notifyError')
+            ->with('OAuthRedirect', 'SSO state check failed (mismatch), not enforced');
+        TestHelper::setProperty($this->oAuthRedirect, 'bugsnag', $bugsnag);
 
         $this->oAuthRedirect->login('code', 'scope', 'otherstate', '');
 

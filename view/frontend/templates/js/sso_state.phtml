@@ -20,6 +20,7 @@
  * Lets Bolt's scripts ask the store for the OAuth state of a Bolt SSO login
  *
  * @var \Bolt\Boltpay\Block\Js $block
+ * @var \Magento\Framework\View\Helper\SecureHtmlRenderer $secureRenderer
  */
 if ($block->shouldDisableBoltCheckout()) {
     return;
@@ -27,13 +28,54 @@ if ($block->shouldDisableBoltCheckout()) {
 if (!$block->isBoltSSOEnabled()) {
     return;
 }
+$stateUrl = json_encode($block->getSsoStateUrl());
 ?>
-<script type="text/x-magento-init">
-    {
-        "*": {
-            "Bolt_Boltpay/js/view/sso-state": {
-                "stateUrl": <?= /* @noEscape */ json_encode($block->getSsoStateUrl()) ?>
-            }
+<?php $scriptString = <<<script
+(function () {
+    'use strict';
+
+    var stateUrl = {$stateUrl};
+
+    function getFormKey() {
+        // Hyva creates the form_key cookie on first use, so a cached first visit has none yet.
+        // Luma has no window.hyva and sets the cookie itself.
+        if (window.hyva && typeof window.hyva.getFormKey === 'function') {
+            return window.hyva.getFormKey();
         }
+        var match = document.cookie.match(/(?:^|;\s*)form_key=([^;]*)/);
+        return match ? decodeURIComponent(match[1]) : '';
     }
-</script>
+
+    /**
+     * Bolt's scripts call this when a shopper logs in with Bolt SSO. It asks the store for an
+     * OAuth state tied to the shopper's session. It resolves with an empty string when the
+     * store cannot give one, and Bolt then uses a state of its own.
+     *
+     * @returns {Promise<string>}
+     */
+    window.getBoltOAuthState = function () {
+        var formKey = getFormKey();
+        if (!formKey || typeof window.fetch !== 'function') {
+            return Promise.resolve('');
+        }
+        return window.fetch(stateUrl, {
+            method: 'POST',
+            credentials: 'same-origin',
+            cache: 'no-store',
+            headers: {
+                'Content-Type': 'application/x-www-form-urlencoded',
+                'X-Requested-With': 'XMLHttpRequest'
+            },
+            body: 'form_key=' + encodeURIComponent(formKey)
+        }).then(function (response) {
+            return response.ok ? response.json() : {};
+        }).then(function (data) {
+            return data && typeof data.state === 'string' ? data.state : '';
+        }).catch(function () {
+            return '';
+        });
+    };
+})();
+script;
+?>
+<?= /* @noEscape */ $secureRenderer->renderTag('script', ['type' => 'text/javascript'], $scriptString, false) ?>

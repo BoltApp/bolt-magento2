@@ -29,6 +29,7 @@ use Magento\Framework\App\Request\Http as HttpRequest;
 use Magento\Framework\Controller\Result\Json;
 use Magento\Framework\Controller\Result\JsonFactory;
 use Magento\Framework\Data\Form\FormKey\Validator as FormKeyValidator;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 
 /**
@@ -141,16 +142,26 @@ class StateTest extends BoltTestCase
 
     /**
      * @test
+     * @dataProvider ssoDisabledProvider
      */
     #[Test]
-    public function execute_isNotFound_whenSsoIsDisabled()
+    #[DataProvider('ssoDisabledProvider')]
+    public function execute_isNotFound_whenSsoIsDisabled($configEnabled, $switchEnabled)
     {
-        $this->configHelper->method('isBoltSSOEnabled')->willReturn(true);
-        $this->decider->method('isBoltSSOEnabled')->willReturn(false);
+        $this->configHelper->method('isBoltSSOEnabled')->willReturn($configEnabled);
+        $this->decider->method('isBoltSSOEnabled')->willReturn($switchEnabled);
         $this->ssoStateHelper->expects(static::never())->method('issue');
         $this->resultJson->expects(static::once())->method('setHttpResponseCode')->with(404);
 
         $this->controller->execute();
+    }
+
+    public static function ssoDisabledProvider()
+    {
+        return [
+            'feature switch off' => [true, false],
+            'config setting off' => [false, true],
+        ];
     }
 
     /**
