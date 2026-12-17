@@ -689,11 +689,7 @@ class OAuthRedirectTest extends BoltTestCase
         TestUtils::saveFeatureSwitch(Definitions::M2_ENFORCE_SSO_STATE, true);
         $ssoHelper = $this->mockSuccessfulTokenExchange();
         $ssoHelper->expects(static::never())->method('exchangeToken');
-        $request = $this->createMock(\Magento\Framework\App\Request\Http::class);
-        $request->method('getHeader')->willReturnCallback(function ($name) {
-            return $name === 'Sec-Fetch-Mode' ? 'navigate' : false;
-        });
-        TestHelper::setProperty($this->oAuthRedirect, 'request', $request);
+        $this->mockRequestHeaders(['Sec-Fetch-Mode' => 'navigate']);
         $response = $this->createMock(\Magento\Framework\Webapi\Rest\Response::class);
         $response->expects(static::once())->method('setRedirect')
             ->with(static::stringContains('customer/account/login'))->willReturnSelf();
@@ -703,6 +699,55 @@ class OAuthRedirectTest extends BoltTestCase
         $messageManager->expects(static::once())->method('addErrorMessage');
         TestHelper::setProperty($this->oAuthRedirect, 'messageManager', $messageManager);
 
+        $this->oAuthRedirect->login('code', 'scope', 'somestate', '');
+    }
+
+    /**
+     * Makes the login see the given request headers
+     *
+     * @param array $headers
+     */
+    private function mockRequestHeaders(array $headers)
+    {
+        $request = $this->createMock(\Magento\Framework\App\Request\Http::class);
+        $request->method('getHeader')->willReturnCallback(function ($name) use ($headers) {
+            return $headers[$name] ?? false;
+        });
+        TestHelper::setProperty($this->oAuthRedirect, 'request', $request);
+    }
+
+    /**
+     * @test
+     */
+    #[Test]
+    public function login_sendsTheShopperToTheSignInPage_whenARefusedLoginAsksForHtmlAndSendsNoFetchMode()
+    {
+        TestUtils::saveFeatureSwitch(Definitions::M2_ENABLE_BOLT_SSO, true);
+        TestUtils::saveFeatureSwitch(Definitions::M2_ENFORCE_SSO_STATE, true);
+        $this->mockSuccessfulTokenExchange();
+        $this->mockRequestHeaders(['Accept' => 'text/html,application/xhtml+xml,*/*;q=0.8']);
+        $response = $this->createMock(\Magento\Framework\Webapi\Rest\Response::class);
+        $response->expects(static::once())->method('setRedirect')
+            ->with(static::stringContains('customer/account/login'))->willReturnSelf();
+        $response->expects(static::once())->method('sendResponse');
+        TestHelper::setProperty($this->oAuthRedirect, 'response', $response);
+
+        $this->oAuthRedirect->login('code', 'scope', 'somestate', '');
+    }
+
+    /**
+     * @test
+     */
+    #[Test]
+    public function login_isForbidden_whenARefusedScriptCallAsksForHtml()
+    {
+        TestUtils::saveFeatureSwitch(Definitions::M2_ENABLE_BOLT_SSO, true);
+        TestUtils::saveFeatureSwitch(Definitions::M2_ENFORCE_SSO_STATE, true);
+        $this->mockSuccessfulTokenExchange();
+        $this->mockRequestHeaders(['Sec-Fetch-Mode' => 'cors', 'Accept' => 'text/html']);
+
+        $this->expectException(WebapiException::class);
+        $this->expectExceptionMessage('Forbidden');
         $this->oAuthRedirect->login('code', 'scope', 'somestate', '');
     }
 
