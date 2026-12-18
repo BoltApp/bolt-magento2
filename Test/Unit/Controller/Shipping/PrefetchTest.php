@@ -23,6 +23,7 @@ use Bolt\Boltpay\Helper\Cart;
 use Bolt\Boltpay\Helper\Config;
 use Bolt\Boltpay\Helper\Geolocation;
 use Bolt\Boltpay\Model\Api\ShippingMethods;
+use Magento\Checkout\Model\Session as CheckoutSession;
 use Magento\Customer\Model\Session;
 use Magento\Framework\App\Action\Context;
 use Magento\Framework\App\RequestInterface;
@@ -84,6 +85,11 @@ class PrefetchTest extends BoltTestCase
     private $geolocation;
 
     /**
+     * @var MockObject|CheckoutSession
+     */
+    private $checkoutSession;
+
+    /**
      * @var MockObject|Prefetch
      */
     private $currentMock;
@@ -103,6 +109,8 @@ class PrefetchTest extends BoltTestCase
         $this->configHelper = $this->createMock(Config::class);
         $this->customerSession = $this->createMock(Session::class);
         $this->geolocation = $this->createMock(Geolocation::class);
+        $this->checkoutSession = $this->createMock(CheckoutSession::class);
+        $this->checkoutSession->method('getQuoteId')->willReturn(self::QUOTE_ID);
     }
 
     private function initCurrentMock()
@@ -116,6 +124,7 @@ class PrefetchTest extends BoltTestCase
                 $this->configHelper,
                 $this->customerSession,
                 $this->geolocation,
+                $this->checkoutSession,
             ])
             ->getMock();
 
@@ -138,7 +147,8 @@ class PrefetchTest extends BoltTestCase
             $this->bugsnag,
             $this->configHelper,
             $this->customerSession,
-            $this->geolocation
+            $this->geolocation,
+            $this->checkoutSession
         );
         
         static::assertAttributeEquals($this->shippingMethods, 'shippingMethods', $instance);
@@ -164,7 +174,8 @@ class PrefetchTest extends BoltTestCase
                 $this->bugsnag,
                 $this->configHelper,
                 $this->customerSession,
-                $this->geolocation
+                $this->geolocation,
+                $this->checkoutSession
             ])
             ->getMock();
 
@@ -203,12 +214,96 @@ class PrefetchTest extends BoltTestCase
                 $this->bugsnag,
                 $this->configHelper,
                 $this->customerSession,
-                $this->geolocation
+                $this->geolocation,
+                $this->checkoutSession
             ])
             ->getMock();
 
         $prefetch->method('getRequest')
             ->willReturn($request);
+        $prefetch->execute();
+    }
+
+    /**
+     * @test
+     * that the Bolt copy of the session cart is prefetched: this is what the cart page sends
+     */
+    #[Test]
+    public function execute_boltCopyOfSessionCart_isPrefetched()
+    {
+        $this->configHelper->method('getPrefetchShipping')->willReturn(true);
+
+        $quote = $this->createPartialMockWithMethods(
+            Quote::class,
+            ['getId', 'getBoltParentQuoteId', 'getStoreId', 'getShippingAddress']
+        );
+        $quote->method('getId')->willReturn('9999');
+        $quote->method('getBoltParentQuoteId')->willReturn(self::QUOTE_ID);
+        $this->cartHelper->method('getQuoteById')->willReturn($quote);
+
+        $this->shippingMethods->expects($this->once())->method('shippingEstimation')->with($quote, [
+            'country_code' => self::COUNTRY,
+            'postal_code' => self::POSTAL_CODE,
+            'region' => self::REGION,
+        ]);
+
+        $request = $this->createMock(RequestInterface::class);
+        $request->method('getParam')->willReturnMap([
+            ['cartReference', null, '9999'],
+            ['country', null, self::COUNTRY],
+            ['region', null, self::REGION],
+            ['postcode', null, self::POSTAL_CODE]
+        ]);
+
+        $prefetch = $this->getMockBuilderWithMethods(Prefetch::class, ['getRequest'])
+            ->setConstructorArgs([
+                $this->context,
+                $this->shippingMethods,
+                $this->cartHelper,
+                $this->bugsnag,
+                $this->configHelper,
+                $this->customerSession,
+                $this->geolocation,
+                $this->checkoutSession
+            ])
+            ->getMock();
+
+        $prefetch->method('getRequest')->willReturn($request);
+        $prefetch->execute();
+    }
+
+    /**
+     * @test
+     * that a cart reference naming neither the session cart nor a copy of it is not prefetched
+     */
+    #[Test]
+    public function execute_cartOfAnotherSession_isNotPrefetched()
+    {
+        $this->configHelper->method('getPrefetchShipping')->willReturn(true);
+
+        $quote = $this->createMock(Quote::class);
+        $quote->method('getId')->willReturn('9999');
+        $this->cartHelper->method('getQuoteById')->willReturn($quote);
+
+        $this->shippingMethods->expects($this->never())->method('shippingEstimation');
+
+        $request = $this->createMock(RequestInterface::class);
+        $request->method('getParam')->willReturn('9999');
+
+        $prefetch = $this->getMockBuilderWithMethods(Prefetch::class, ['getRequest'])
+            ->setConstructorArgs([
+                $this->context,
+                $this->shippingMethods,
+                $this->cartHelper,
+                $this->bugsnag,
+                $this->configHelper,
+                $this->customerSession,
+                $this->geolocation,
+                $this->checkoutSession
+            ])
+            ->getMock();
+
+        $prefetch->method('getRequest')->willReturn($request);
         $prefetch->execute();
     }
 
@@ -233,6 +328,7 @@ class PrefetchTest extends BoltTestCase
 
         $request = $this->createMock(RequestInterface::class);
         $quote = $this->createMock(Quote::class);
+        $quote->method('getId')->willReturn(self::QUOTE_ID);
 
         $shippingMethods = $this->createMock(ShippingMethods::class);
         $shippingMethods->expects($this->once())
@@ -252,7 +348,8 @@ class PrefetchTest extends BoltTestCase
                 $this->bugsnag,
                 $this->configHelper,
                 $this->customerSession,
-                $this->geolocation
+                $this->geolocation,
+                $this->checkoutSession
             ])
             ->getMock();
 
@@ -285,6 +382,7 @@ class PrefetchTest extends BoltTestCase
         $request->method('getParam')->willReturn(null);
 
         $quote = $this->createMock(Quote::class);
+        $quote->method('getId')->willReturn(self::QUOTE_ID);
         $this->cartHelper->method('getQuoteById')->willReturn($quote);
 
         $this->configHelper->method('getPrefetchShipping')->willReturn(true);
@@ -303,7 +401,8 @@ class PrefetchTest extends BoltTestCase
                 $this->bugsnag,
                 $this->configHelper,
                 $this->customerSession,
-                $this->geolocation
+                $this->geolocation,
+                $this->checkoutSession
             ])
             ->getMock();
 
@@ -334,6 +433,7 @@ class PrefetchTest extends BoltTestCase
         $request->method('getParam')->willReturn(null);
 
         $quote = $this->createMock(Quote::class);
+        $quote->method('getId')->willReturn(self::QUOTE_ID);
         $this->cartHelper->method('getQuoteById')->willReturn($quote);
 
         $this->configHelper->method('getPrefetchShipping')->willReturn(true);
@@ -353,6 +453,7 @@ class PrefetchTest extends BoltTestCase
                 $this->configHelper,
                 $this->customerSession,
                 $this->geolocation,
+                $this->checkoutSession
             ])
             ->getMock();
 
@@ -391,6 +492,7 @@ class PrefetchTest extends BoltTestCase
         $request->method('getParam')->willReturn(null);
 
         $quote = $this->createMock(Quote::class);
+        $quote->method('getId')->willReturn(self::QUOTE_ID);
         $quote->method('getShippingAddress')->willReturn($shippingAddress);
         $this->cartHelper->method('getQuoteById')->willReturn($quote);
 
@@ -408,7 +510,8 @@ class PrefetchTest extends BoltTestCase
                 $this->bugsnag,
                 $this->configHelper,
                 $this->customerSession,
-                $this->geolocation
+                $this->geolocation,
+                $this->checkoutSession
             ])
             ->getMock();
 
