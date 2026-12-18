@@ -687,6 +687,99 @@ class ReceivedUrlTest extends BoltTestCase
         $receivedUrl->execute();
     }
 
+    /**
+     * @test
+     * that a signature computed with an empty key is rejected when the store has no signing secret
+     *
+     * @covers \Bolt\Boltpay\Controller\ReceivedUrlTrait::execute
+     */
+    #[Test]
+    public function execute_withEmptySigningSecret_rejectsForgedSignature()
+    {
+        $forgedSignature = base64_encode(
+            base64_encode(hash_hmac('sha256', $this->encodedBoltPayload, '', true))
+        );
+        $request = $this->initRequest([
+            ['bolt_signature', null, $forgedSignature],
+            ['bolt_payload', null, $this->encodedBoltPayload],
+            ['store_id', null, self::STORE_ID]
+        ]);
+
+        $context = $this->createMock(Context::class);
+        $context->method('getMessageManager')->willReturn($this->createMessageManagerMock());
+
+        $configHelper = $this->createMock(ConfigHelper::class);
+        $configHelper->method('getSigningSecret')->with(self::STORE_ID)->willReturn('');
+
+        $orderHelper = $this->createMock(OrderHelper::class);
+        $orderHelper->expects($this->never())->method('getExistingOrder');
+
+        $logHelper = $this->createMock(LogHelper::class);
+        $logHelper->expects($this->once())->method('addInfoLog')->with(self::UNEQUAL_MESSAGE);
+
+        $receivedUrl = $this->initReceivedUrlMock(
+            $context,
+            $configHelper,
+            $this->cartHelper,
+            $this->bugsnag,
+            $logHelper,
+            $this->checkoutSession,
+            $orderHelper
+        );
+        $receivedUrl->method('getRequest')->willReturn($request);
+        $receivedUrl->expects($this->once())->method('_redirect')->with('/');
+
+        $receivedUrl->execute();
+    }
+
+    /**
+     * @test
+     * that a payload signed with one store's secret is not accepted for an order of another store
+     *
+     * @covers \Bolt\Boltpay\Controller\ReceivedUrlTrait::execute
+     */
+    #[Test]
+    public function execute_whenOrderBelongsToAnotherStore_rejectsRequest()
+    {
+        $request = $this->initRequest($this->defaultRequestMap);
+
+        $order = $this->createMock(Order::class);
+        $order->method('getStoreId')->willReturn(self::STORE_ID + 1);
+        $order->expects($this->never())->method('addStatusHistoryComment');
+
+        $message = $this->createMessageManagerMock();
+        $message->expects($this->once())->method('addErrorMessage');
+        $context = $this->createMock(Context::class);
+        $context->method('getMessageManager')->willReturn($message);
+
+        $configHelper = $this->createMock(ConfigHelper::class);
+        $configHelper->method('getSigningSecret')->with(self::STORE_ID)->willReturn(self::SIGNING_SECRET);
+
+        $orderHelper = $this->createMock(OrderHelper::class);
+        $orderHelper->method('getExistingOrder')->with(self::INCREMENT_ID)->willReturn($order);
+
+        $cartHelper = $this->createMock(CartHelper::class);
+        $cartHelper->expects($this->never())->method('getQuoteById');
+
+        $bugsnag = $this->createMock(Bugsnag::class);
+        $bugsnag->expects($this->once())->method('notifyError')
+            ->with($this->equalTo('LocalizedException: '), $this->anything());
+
+        $receivedUrl = $this->initReceivedUrlMock(
+            $context,
+            $configHelper,
+            $cartHelper,
+            $bugsnag,
+            $this->logHelper,
+            $this->checkoutSession,
+            $orderHelper
+        );
+        $receivedUrl->method('getRequest')->willReturn($request);
+        $receivedUrl->expects($this->once())->method('_redirect')->with('/');
+
+        $receivedUrl->execute();
+    }
+
     public function setUpInternal()
     {
         $this->initRequiredMocks();

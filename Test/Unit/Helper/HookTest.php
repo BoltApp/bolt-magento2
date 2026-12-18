@@ -241,8 +241,68 @@ class HookTest extends BoltTestCase
     public function verifySignature_withVariousHmacHeaders_returnsSignatureState($hmacHeader, $expectedResult)
     {
         $this->initCurrentMock(['computeSignature']);
+        $this->configHelper->method('getSigningSecret')->willReturn('signing_secret');
         $this->currentMock->method('computeSignature')->with(self::PAYLOAD)->willReturn(self::CORRECT_HMAC);
         $this->assertEquals($expectedResult, $this->currentMock->verifySignature(self::PAYLOAD, $hmacHeader));
+    }
+
+    /**
+     * @test
+     * that verifySignature fails closed when no signing secret is configured,
+     * even for a signature computed with the empty key
+     *
+     * @covers ::verifySignature
+     */
+    #[Test]
+    public function verifySignature_withEmptySigningSecret_returnsFalse()
+    {
+        $this->initCurrentMock(['getStoreId']);
+        $this->currentMock->method('getStoreId')->willReturn(self::STORE_ID);
+        $this->configHelper->method('getSigningSecret')->with(self::STORE_ID)->willReturn('');
+        $forgedSignature = base64_encode(hash_hmac('sha256', self::PAYLOAD, '', true));
+        $this->assertFalse($this->currentMock->verifySignature(self::PAYLOAD, $forgedSignature));
+    }
+
+    /**
+     * @test
+     * that verifyWebhookApi does not call Bolt and returns false when no API key is configured
+     *
+     * @covers ::verifyWebhookApi
+     */
+    #[Test]
+    public function verifyWebhookApi_withEmptyApiKey_returnsFalseWithoutApiCall()
+    {
+        $this->initCurrentMock(['getStoreId']);
+        $this->currentMock->method('getStoreId')->willReturn(self::STORE_ID);
+        $this->configHelper->method('getApiKey')->with(self::STORE_ID)->willReturn('');
+        $this->apiHelper->expects(static::never())->method('sendRequest');
+        $this->assertFalse(
+            TestHelper::invokeMethod($this->currentMock, 'verifyWebhookApi', [self::PAYLOAD, self::CORRECT_HMAC])
+        );
+    }
+
+    /**
+     * @test
+     * that verifyWebhook rejects with 412 when neither a signing secret nor an API key is configured
+     *
+     * @covers ::verifyWebhook
+     */
+    #[Test]
+    public function verifyWebhook_withoutSigningSecretOrApiKey_throwsPreconditionFailed()
+    {
+        $this->initCurrentMock(['getStoreId']);
+        $this->currentMock->method('getStoreId')->willReturn(self::STORE_ID);
+        $this->request->method('getHttpMethod')->willReturn('POST');
+        $this->request->method('getContent')->willReturn(self::PAYLOAD);
+        $this->request->method('getHeader')
+            ->willReturn(base64_encode(hash_hmac('sha256', self::PAYLOAD, '', true)));
+        $this->configHelper->method('getSigningSecret')->willReturn('');
+        $this->configHelper->method('getApiKey')->willReturn('');
+        $this->apiHelper->expects(static::never())->method('sendRequest');
+
+        $this->expectException(WebapiException::class);
+        $this->expectExceptionCode(6001);
+        $this->currentMock->verifyWebhook();
     }
 
     /**
@@ -476,7 +536,7 @@ class HookTest extends BoltTestCase
         $this->initCurrentMock(null);
         $this->request->expects(static::once())->method('getContent')->willReturn(json_encode(['key' => 'value']));
         $this->request->expects(static::once())->method('getHeader')->with('X-Bolt-Hmac-Sha256')->willReturn('wronghmac');
-        $this->configHelper->expects(static::once())->method('getSigningSecret')->willReturn('signing_secret');
+        $this->configHelper->expects(static::atLeastOnce())->method('getSigningSecret')->willReturn('signing_secret');
         static::assertEquals(false, $this->currentMock->verifyRequest());
     }
 
@@ -493,7 +553,7 @@ class HookTest extends BoltTestCase
         $this->request->expects(static::once())->method('getContent')->willReturn($payload);
         $signature = base64_encode(hash_hmac('sha256', $payload, 'signing_secret', true));
         $this->request->expects(static::once())->method('getHeader')->with('X-Bolt-Hmac-Sha256')->willReturn($signature);
-        $this->configHelper->expects(static::once())->method('getSigningSecret')->willReturn('signing_secret');
+        $this->configHelper->expects(static::atLeastOnce())->method('getSigningSecret')->willReturn('signing_secret');
         static::assertEquals(true, $this->currentMock->verifyRequest());
     }
 }
