@@ -300,9 +300,8 @@ abstract class UpdateCartCommon
      */
     protected function getRequestContent()
     {
-        $content = $this->request->getContent();
-        $this->logHelper->addInfoLog($content);
-        return json_decode((string)$content);
+        // Not logged here: the request is not verified yet. Callers log it after preProcessWebhook.
+        return json_decode((string)$this->request->getContent());
     }
 
     /**

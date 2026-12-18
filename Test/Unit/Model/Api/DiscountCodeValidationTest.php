@@ -764,6 +764,48 @@ class DiscountCodeValidationTest extends BoltTestCase
 
     /**
      * @test
+     * that a request for an unknown cart is verified before the store says the cart is missing
+     */
+    #[Test]
+    public function validate_unknownCart_verifiesBeforeRevealingCartState()
+    {
+        $this->initCurrentMock(['validateQuote']);
+
+        $requestContent = [
+            'cart' => [
+                'order_reference' => self::PARENT_QUOTE_ID,
+                'discount_code'   => self::COUPON_CODE,
+                'metadata'        => [
+                    'immutable_quote_id' => self::IMMUTABLE_QUOTE_ID,
+                ]
+            ]
+        ];
+
+        $this->currentMock->expects(self::atLeastOnce())->method('getRequestContent')
+            ->willReturn($requestContent);
+
+        $this->cartHelper->expects(self::once())->method('getImmutableQuoteIdFromBoltCartArray')
+            ->with($requestContent['cart'])
+            ->willReturn(self::IMMUTABLE_QUOTE_ID);
+
+        $this->currentMock->expects(self::once())->method('validateQuote')
+            ->with(self::IMMUTABLE_QUOTE_ID)
+            ->willThrowException(new BoltException(__('The cart reference [1001] cannot be found.')));
+
+        $this->currentMock->expects(self::once())->method('preProcessWebhook')->with()
+            ->willThrowException(new \Magento\Framework\Webapi\Exception(__('Precondition Failed'), 6001, 412));
+
+        $this->expectErrorResponse(
+            BoltErrorResponse::ERR_SERVICE,
+            'Precondition Failed',
+            412
+        );
+
+        self::assertFalse($this->currentMock->validate());
+    }
+
+    /**
+     * @test
      */
     #[Test]
     public function validate_webhookPreProcessException()

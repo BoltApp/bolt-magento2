@@ -200,8 +200,6 @@ class OrderManagement implements OrderManagementInterface
             $startTime = $this->metricsClient->getCurrentTime();
             HookHelper::$fromBolt = true;
 
-            $this->logHelper->addInfoLog($this->request->getContent());
-
             if ($type == 'cart.create') {
                 $this->handleCartCreateApiCall();
                 $this->metricsClient->processMetric("webhooks.success", 1, "webhooks.latency", $startTime);
@@ -218,6 +216,8 @@ class OrderManagement implements OrderManagementInterface
             $this->logHelper->addInfoLog('StoreId: ' . $storeId);
 
             $this->hookHelper->preProcessWebhook($storeId);
+            // Log the payload, which holds customer details, only once the request is known to come from Bolt.
+            $this->logHelper->addInfoLog($this->request->getContent());
 
             if ($type === 'pending') {
                 $this->orderHelper->saveCustomerCreditCard($reference, $storeId);
@@ -386,6 +386,7 @@ class OrderManagement implements OrderManagementInterface
         $storeId = isset($request['items'][0]['options']) ? (json_decode((string)$request['items'][0]['options'], true))['storeId'] : null;
         $this->logHelper->addInfoLog('StoreId: ' . $storeId);
         $this->hookHelper->preProcessWebhook($storeId);
+        $this->logHelper->addInfoLog($this->request->getContent());
 
         $cart = $this->cartHelper->createCartByRequest($request);
         $this->response->setHttpResponseCode(200);
