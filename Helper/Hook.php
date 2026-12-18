@@ -167,7 +167,11 @@ class Hook extends AbstractHelper
      */
     public function verifySignature($payload, $hmac_header)
     {
-        return $this->computeSignature($payload) == $hmac_header;
+        // getHeader() returns false when the header is missing, and JSON-decoded signatures can be any type
+        if (!is_string($hmac_header) || $hmac_header === '') {
+            return false;
+        }
+        return hash_equals($this->computeSignature($payload), $hmac_header);
     }
 
     /**
