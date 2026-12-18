@@ -24,6 +24,7 @@
             <argument name="secureUrlList" xsi:type="array">
                 <item name="boltpay_cart" xsi:type="string">/boltpay/cart/</item>
                 <item name="boltpay_order" xsi:type="string">/boltpay/order/</item>
+                <item name="boltpay_sso" xsi:type="string">/boltpay/sso/</item>
             </argument>
         </arguments>
     </type>

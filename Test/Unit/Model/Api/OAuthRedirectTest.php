@@ -20,6 +20,7 @@ namespace Bolt\Boltpay\Test\Unit\Model\Api;
 
 use Bolt\Boltpay\Helper\FeatureSwitch\Definitions;
 use Bolt\Boltpay\Helper\SSOHelper;
+use Bolt\Boltpay\Helper\SSOStateHelper;
 use Bolt\Boltpay\Model\Api\OAuthRedirect;
 use Bolt\Boltpay\Test\Unit\BoltTestCase;
 use Bolt\Boltpay\Test\Unit\TestHelper;
@@ -73,6 +74,9 @@ class OAuthRedirectTest extends BoltTestCase
     protected function tearDownInternal()
     {
         $this->checkoutSession->clearStorage();
+        TestUtils::saveFeatureSwitch(Definitions::M2_ENFORCE_SSO_STATE, false);
+        TestUtils::saveFeatureSwitch(Definitions::M2_REPORT_SSO_STATE_NOT_ISSUED, false);
+        $this->objectManager->get(\Magento\Customer\Model\Session::class)->unsetData(SSOStateHelper::SESSION_KEY);
     }
 
     /**
@@ -567,5 +571,240 @@ class OAuthRedirectTest extends BoltTestCase
         static::assertEquals($owner->getId(), TestUtils::getOrderById($order->getId())->getCustomerId());
         TestUtils::cleanupSharedFixtures([$order]);
         $owner->delete();
+    }
+
+    /**
+     * Makes the login reach the customer lookup without calling Bolt
+     */
+    private function mockSuccessfulTokenExchange()
+    {
+        $ssoHelper = $this->createMock(SSOHelper::class);
+        $ssoHelper->method('getOAuthConfiguration')->willReturn(['clientid', 'clientsecret', 'boltpublickey']);
+        $ssoHelper->method('exchangeToken')->willReturn((object)['access_token' => 'test access token', 'id_token' => 'test id token']);
+        $ssoHelper->method('parseAndValidateJWT')->willReturn([
+            'sub' => 'abc',
+            'first_name' => 'first',
+            'last_name' => 'last',
+            'email' => 't@t.com',
+            'email_verified' => true
+        ]);
+        TestHelper::setProperty($this->oAuthRedirect, 'ssoHelper', $ssoHelper);
+        return $ssoHelper;
+    }
+
+    /**
+     * @test
+     */
+    #[Test]
+    public function login_isRefusedBeforeTheTokenExchange_whenStateIsEnforcedAndWasNotIssuedByTheSession()
+    {
+        TestUtils::saveFeatureSwitch(Definitions::M2_ENABLE_BOLT_SSO, true);
+        TestUtils::saveFeatureSwitch(Definitions::M2_ENFORCE_SSO_STATE, true);
+        $ssoHelper = $this->mockSuccessfulTokenExchange();
+        $ssoHelper->expects(static::never())->method('exchangeToken');
+        $this->objectManager->get(SSOStateHelper::class)->issue();
+
+        $this->expectException(WebapiException::class);
+        $this->expectExceptionMessage('Forbidden');
+        $this->oAuthRedirect->login('code', 'scope', 'attackerstate', '');
+    }
+
+    /**
+     * @test
+     */
+    #[Test]
+    public function login_isRefused_whenStateIsEnforcedAndTheSessionIssuedNone()
+    {
+        TestUtils::saveFeatureSwitch(Definitions::M2_ENABLE_BOLT_SSO, true);
+        TestUtils::saveFeatureSwitch(Definitions::M2_ENFORCE_SSO_STATE, true);
+        $this->mockSuccessfulTokenExchange();
+
+        $this->expectException(WebapiException::class);
+        $this->expectExceptionMessage('Forbidden');
+        $this->oAuthRedirect->login('code', 'scope', 'somestate', '');
+    }
+
+    /**
+     * @test
+     */
+    #[Test]
+    public function login_isSuccessful_whenStateIsEnforcedAndWasIssuedByTheSession()
+    {
+        TestUtils::saveFeatureSwitch(Definitions::M2_ENABLE_BOLT_SSO, true);
+        TestUtils::saveFeatureSwitch(Definitions::M2_ENFORCE_SSO_STATE, true);
+        $this->mockSuccessfulTokenExchange();
+        $state = $this->objectManager->get(SSOStateHelper::class)->issue();
+
+        $this->oAuthRedirect->login('code', 'scope', $state, '');
+
+        $this->assertEquals('t@t.com', TestHelper::getProperty($this->oAuthRedirect, 'customerSession')->getCustomer()->getEmail());
+    }
+
+    /**
+     * @test
+     */
+    #[Test]
+    public function login_isRefused_whenStateIsEnforcedAndWasAlreadyUsed()
+    {
+        TestUtils::saveFeatureSwitch(Definitions::M2_ENABLE_BOLT_SSO, true);
+        TestUtils::saveFeatureSwitch(Definitions::M2_ENFORCE_SSO_STATE, true);
+        $this->mockSuccessfulTokenExchange();
+        $state = $this->objectManager->get(SSOStateHelper::class)->issue();
+        $this->oAuthRedirect->login('code', 'scope', $state, '');
+
+        $this->expectException(WebapiException::class);
+        $this->expectExceptionMessage('Forbidden');
+        $this->oAuthRedirect->login('code', 'scope', $state, '');
+    }
+
+    /**
+     * @test
+     */
+    #[Test]
+    public function login_isRefusedBeforeTheTokenExchange_whenStateIsEnforcedAndHasExpired()
+    {
+        TestUtils::saveFeatureSwitch(Definitions::M2_ENABLE_BOLT_SSO, true);
+        TestUtils::saveFeatureSwitch(Definitions::M2_ENFORCE_SSO_STATE, true);
+        $ssoHelper = $this->mockSuccessfulTokenExchange();
+        $ssoHelper->expects(static::never())->method('exchangeToken');
+        $this->objectManager->get(\Magento\Customer\Model\Session::class)
+            ->setData(SSOStateHelper::SESSION_KEY, ['expiredstate' => time() - 1]);
+        $bugsnag = $this->createMock(\Bolt\Boltpay\Helper\Bugsnag::class);
+        $bugsnag->expects(static::once())->method('notifyError')
+            ->with('OAuthRedirect', 'SSO state check failed (expired), login refused');
+        TestHelper::setProperty($this->oAuthRedirect, 'bugsnag', $bugsnag);
+
+        $this->expectException(WebapiException::class);
+        $this->expectExceptionMessage('Forbidden');
+        $this->oAuthRedirect->login('code', 'scope', 'expiredstate', '');
+    }
+
+    /**
+     * @test
+     */
+    #[Test]
+    public function login_sendsTheShopperToTheSignInPage_whenARefusedLoginIsAPageNavigation()
+    {
+        TestUtils::saveFeatureSwitch(Definitions::M2_ENABLE_BOLT_SSO, true);
+        TestUtils::saveFeatureSwitch(Definitions::M2_ENFORCE_SSO_STATE, true);
+        $ssoHelper = $this->mockSuccessfulTokenExchange();
+        $ssoHelper->expects(static::never())->method('exchangeToken');
+        $this->mockRequestHeaders(['Sec-Fetch-Mode' => 'navigate']);
+        $response = $this->createMock(\Magento\Framework\Webapi\Rest\Response::class);
+        $response->expects(static::once())->method('setRedirect')
+            ->with(static::stringContains('customer/account/login'))->willReturnSelf();
+        $response->expects(static::once())->method('sendResponse');
+        TestHelper::setProperty($this->oAuthRedirect, 'response', $response);
+        $messageManager = $this->createMock(\Magento\Framework\Message\ManagerInterface::class);
+        $messageManager->expects(static::once())->method('addErrorMessage');
+        TestHelper::setProperty($this->oAuthRedirect, 'messageManager', $messageManager);
+
+        $this->oAuthRedirect->login('code', 'scope', 'somestate', '');
+    }
+
+    /**
+     * Makes the login see the given request headers
+     *
+     * @param array $headers
+     */
+    private function mockRequestHeaders(array $headers)
+    {
+        $request = $this->createMock(\Magento\Framework\App\Request\Http::class);
+        $request->method('getHeader')->willReturnCallback(function ($name) use ($headers) {
+            return $headers[$name] ?? false;
+        });
+        TestHelper::setProperty($this->oAuthRedirect, 'request', $request);
+    }
+
+    /**
+     * @test
+     */
+    #[Test]
+    public function login_sendsTheShopperToTheSignInPage_whenARefusedLoginAsksForHtmlAndSendsNoFetchMode()
+    {
+        TestUtils::saveFeatureSwitch(Definitions::M2_ENABLE_BOLT_SSO, true);
+        TestUtils::saveFeatureSwitch(Definitions::M2_ENFORCE_SSO_STATE, true);
+        $this->mockSuccessfulTokenExchange();
+        $this->mockRequestHeaders(['Accept' => 'text/html,application/xhtml+xml,*/*;q=0.8']);
+        $response = $this->createMock(\Magento\Framework\Webapi\Rest\Response::class);
+        $response->expects(static::once())->method('setRedirect')
+            ->with(static::stringContains('customer/account/login'))->willReturnSelf();
+        $response->expects(static::once())->method('sendResponse');
+        TestHelper::setProperty($this->oAuthRedirect, 'response', $response);
+
+        $this->oAuthRedirect->login('code', 'scope', 'somestate', '');
+    }
+
+    /**
+     * @test
+     */
+    #[Test]
+    public function login_isForbidden_whenARefusedScriptCallAsksForHtml()
+    {
+        TestUtils::saveFeatureSwitch(Definitions::M2_ENABLE_BOLT_SSO, true);
+        TestUtils::saveFeatureSwitch(Definitions::M2_ENFORCE_SSO_STATE, true);
+        $this->mockSuccessfulTokenExchange();
+        $this->mockRequestHeaders(['Sec-Fetch-Mode' => 'cors', 'Accept' => 'text/html']);
+
+        $this->expectException(WebapiException::class);
+        $this->expectExceptionMessage('Forbidden');
+        $this->oAuthRedirect->login('code', 'scope', 'somestate', '');
+    }
+
+    /**
+     * @test
+     */
+    #[Test]
+    public function login_goesOn_whenStateDoesNotMatchButIsNotEnforced()
+    {
+        TestUtils::saveFeatureSwitch(Definitions::M2_ENABLE_BOLT_SSO, true);
+        TestUtils::saveFeatureSwitch(Definitions::M2_ENFORCE_SSO_STATE, false);
+        $this->mockSuccessfulTokenExchange();
+        $this->objectManager->get(SSOStateHelper::class)->issue();
+        $bugsnag = $this->createMock(\Bolt\Boltpay\Helper\Bugsnag::class);
+        $bugsnag->expects(static::once())->method('notifyError')
+            ->with('OAuthRedirect', 'SSO state check failed (mismatch), not enforced');
+        TestHelper::setProperty($this->oAuthRedirect, 'bugsnag', $bugsnag);
+
+        $this->oAuthRedirect->login('code', 'scope', 'otherstate', '');
+
+        $this->assertEquals('t@t.com', TestHelper::getProperty($this->oAuthRedirect, 'customerSession')->getCustomer()->getEmail());
+    }
+
+    /**
+     * @test
+     */
+    #[Test]
+    public function login_goesOnAndIsReported_whenTheSessionIssuedNoStateAndReportingIsOn()
+    {
+        TestUtils::saveFeatureSwitch(Definitions::M2_ENABLE_BOLT_SSO, true);
+        TestUtils::saveFeatureSwitch(Definitions::M2_ENFORCE_SSO_STATE, false);
+        TestUtils::saveFeatureSwitch(Definitions::M2_REPORT_SSO_STATE_NOT_ISSUED, true);
+        $this->mockSuccessfulTokenExchange();
+        $bugsnag = $this->createMock(\Bolt\Boltpay\Helper\Bugsnag::class);
+        $bugsnag->expects(static::once())->method('notifyError')
+            ->with('OAuthRedirect', 'SSO state check failed (none_issued), not enforced');
+        TestHelper::setProperty($this->oAuthRedirect, 'bugsnag', $bugsnag);
+
+        $this->oAuthRedirect->login('code', 'scope', 'somestate', '');
+
+        $this->assertEquals('t@t.com', TestHelper::getProperty($this->oAuthRedirect, 'customerSession')->getCustomer()->getEmail());
+    }
+
+    /**
+     * @test
+     */
+    #[Test]
+    public function login_isNotReported_whenTheSessionIssuedNoStateAndReportingIsOff()
+    {
+        TestUtils::saveFeatureSwitch(Definitions::M2_ENABLE_BOLT_SSO, true);
+        TestUtils::saveFeatureSwitch(Definitions::M2_ENFORCE_SSO_STATE, false);
+        TestUtils::saveFeatureSwitch(Definitions::M2_REPORT_SSO_STATE_NOT_ISSUED, false);
+        $this->mockSuccessfulTokenExchange();
+        $bugsnag = $this->createMock(\Bolt\Boltpay\Helper\Bugsnag::class);
+        $bugsnag->expects(static::never())->method('notifyError');
+        TestHelper::setProperty($this->oAuthRedirect, 'bugsnag', $bugsnag);
+
+        $this->oAuthRedirect->login('code', 'scope', 'somestate', '');
     }
 }

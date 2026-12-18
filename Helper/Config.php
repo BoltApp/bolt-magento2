@@ -177,6 +177,8 @@ class Config extends AbstractHelper
      */
     const GET_HINTS_ACTION = 'boltpay/cart/hints';
 
+    const SSO_STATE_ACTION = 'boltpay/sso/state';
+
     /**
      * Prefetch Shipping
      */
