@@ -938,6 +938,36 @@ class Order extends AbstractHelper
     }
 
     /**
+     * Link an order just saved in this checkout session to the customer who logged in with Bolt SSO for it
+     * earlier in the same session (see OAuthRedirect::login). Only a guest order with the customer's email.
+     *
+     * @param \Magento\Sales\Model\Order $order
+     *
+     * @return bool whether the order was linked
+     */
+    public function linkSsoPendingOrder($order)
+    {
+        $link = $this->sessionHelper->takeSsoPendingOrderLink($order->getQuoteId());
+        if (!$link || $order->getCustomerId()) {
+            return false;
+        }
+
+        $orderEmail = strtolower(trim((string)$order->getCustomerEmail()));
+        if ($orderEmail === '' || $orderEmail !== strtolower(trim((string)$link['email']))) {
+            return false;
+        }
+
+        $order->setCustomerId($link['customer_id']);
+        $order->setCustomerFirstname($link['firstname']);
+        $order->setCustomerMiddlename($link['middlename']);
+        $order->setCustomerLastname($link['lastname']);
+        $order->setCustomerGroupId($link['group_id']);
+        $order->setCustomerIsGuest(0);
+        $this->orderRepository->save($order);
+        return true;
+    }
+
+    /**
      * Save/create the order (checkout, orphaned transaction),
      * Update order payment / transaction data (checkout, web hooks)
      *

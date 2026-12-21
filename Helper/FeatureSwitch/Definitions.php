@@ -178,6 +178,18 @@ class Definitions
     const M2_CUSTOMIZABLE_OPTIONS_SUPPORT = 'M2_CUSTOMIZABLE_OPTIONS_SUPPORT';
 
     /**
+     * Refuse a Bolt SSO login whose state this shopper's session did not issue.
+     * While off, a state that does not match is only reported.
+     */
+    const M2_ENFORCE_SSO_STATE = 'M2_ENFORCE_SSO_STATE';
+
+    /**
+     * Report Bolt SSO logins that arrive when this shopper's session issued no state.
+     * Turn on for a store once Bolt sends store states there, to count the logins enforcement would refuse.
+     */
+    const M2_REPORT_SSO_STATE_NOT_ISSUED = 'M2_REPORT_SSO_STATE_NOT_ISSUED';
+
+    /**
      * Enable connect.js on cart page or product page (if PPC enabled) only
      */
     const M2_LOAD_CONNECT_JS_ON_SPECIFIC_PAGE = 'M2_LOAD_CONNECT_JS_ON_SPECIFIC_PAGE';
@@ -518,6 +530,18 @@ class Definitions
         ],
         self::M2_ENABLE_BOLT_SSO => [
             self::NAME_KEY        => self::M2_ENABLE_BOLT_SSO,
+            self::VAL_KEY         => true,
+            self::DEFAULT_VAL_KEY => false,
+            self::ROLLOUT_KEY     => 0
+        ],
+        self::M2_ENFORCE_SSO_STATE => [
+            self::NAME_KEY        => self::M2_ENFORCE_SSO_STATE,
+            self::VAL_KEY         => true,
+            self::DEFAULT_VAL_KEY => false,
+            self::ROLLOUT_KEY     => 0
+        ],
+        self::M2_REPORT_SSO_STATE_NOT_ISSUED => [
+            self::NAME_KEY        => self::M2_REPORT_SSO_STATE_NOT_ISSUED,
             self::VAL_KEY         => true,
             self::DEFAULT_VAL_KEY => false,
             self::ROLLOUT_KEY     => 0

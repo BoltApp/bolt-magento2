@@ -132,6 +132,14 @@ class Save extends Action
                 throw new Exception('save and update order call failed');
             }
 
+            // The shopper may have logged in with Bolt SSO for this order before it was saved here.
+            // The pending link is kept in this checkout session, so it only matches the session's own order.
+            try {
+                $this->orderHelper->linkSsoPendingOrder($order);
+            } catch (Exception $linkException) {
+                $this->bugsnag->notifyException($linkException);
+            }
+
             // The reference is posted by the browser, so it can name anyone's transaction. Saving the order
             // is what the Bolt webhook does anyway, but the order is only put into this checkout session
             // (and so shown on its success page) when its quote belongs to this session.

@@ -259,4 +259,46 @@ class Session extends AbstractHelper
     {
         return ($this->appState->getAreaCode() == Area::AREA_ADMINHTML) ? $this->adminCheckoutSession : $this->checkoutSession;
     }
+
+    /**
+     * Remember, in the shopper's checkout session, an SSO reference that could not be linked yet.
+     * Bolt can log the shopper in before the store page saves the order they just paid for (product page
+     * checkout), so Order/Save links that order once it is saved in this same session.
+     *
+     * @param string                                       $quoteId  Bolt parent quote id from the SSO redirect
+     * @param \Magento\Customer\Api\Data\CustomerInterface $customer customer the shopper logged in as
+     */
+    public function setSsoPendingOrderLink($quoteId, $customer)
+    {
+        $this->checkoutSession->setBoltSsoPendingOrderLink([
+            'quote_id'    => (string)$quoteId,
+            'customer_id' => $customer->getId(),
+            'email'       => $customer->getEmail(),
+            'firstname'   => $customer->getFirstname(),
+            'middlename'  => $customer->getMiddlename(),
+            'lastname'    => $customer->getLastname(),
+            'group_id'    => $customer->getGroupId(),
+            'expires_at'  => time() + 3600,
+        ]);
+    }
+
+    /**
+     * Return and forget the pending SSO order link for this quote id, if this session holds one
+     *
+     * @param string $quoteId
+     *
+     * @return array|null
+     */
+    public function takeSsoPendingOrderLink($quoteId)
+    {
+        $link = $this->checkoutSession->getBoltSsoPendingOrderLink();
+        if (!is_array($link) || !isset($link['quote_id']) || $link['quote_id'] !== (string)$quoteId) {
+            return null;
+        }
+        $this->checkoutSession->unsBoltSsoPendingOrderLink();
+        if (empty($link['expires_at']) || time() > $link['expires_at']) {
+            return null;
+        }
+        return $link;
+    }
 }

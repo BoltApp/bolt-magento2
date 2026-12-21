@@ -27,6 +27,7 @@ use Bolt\Boltpay\Helper\Hook;
 use Bolt\Boltpay\Helper\Log as LogHelper;
 use Bolt\Boltpay\Helper\Session as SessionHelper;
 use Bolt\Boltpay\Helper\SSOHelper;
+use Bolt\Boltpay\Helper\SSOStateHelper;
 use Bolt\Boltpay\Helper\Config;
 use Exception;
 use Magento\Customer\Api\CustomerRepositoryInterface as CustomerRepository;
@@ -51,6 +52,8 @@ use Magento\Framework\Data\Form\FormKey;
 use Magento\Framework\App\PageCache\FormKey as CookieFormKey;
 use Magento\Framework\Exception\LocalizedException;
 use Magento\Framework\App\Response\RedirectInterface;
+use Magento\Framework\App\RequestInterface;
+use Magento\Framework\Message\ManagerInterface as MessageManager;
 use Bolt\Boltpay\Block\Js;
 
 class OAuthRedirect implements OAuthRedirectInterface
@@ -191,6 +194,21 @@ class OAuthRedirect implements OAuthRedirectInterface
     private $redirect;
 
     /**
+     * @var SSOStateHelper
+     */
+    private $ssoStateHelper;
+
+    /**
+     * @var RequestInterface
+     */
+    private $request;
+
+    /**
+     * @var MessageManager
+     */
+    private $messageManager;
+
+    /**
      * @param Response $response
      * @param DeciderHelper $deciderHelper
      * @param SSOHelper $ssoHelper
@@ -216,6 +234,9 @@ class OAuthRedirect implements OAuthRedirectInterface
      * @param CookieFormKey $cookieFormKey
      * @param Config $config
      * @param RedirectInterface $redirect
+     * @param SSOStateHelper|null $ssoStateHelper
+     * @param RequestInterface|null $request
+     * @param MessageManager|null $messageManager
      */
     public function __construct(
         Response $response,
@@ -242,7 +263,10 @@ class OAuthRedirect implements OAuthRedirectInterface
         FormKey $formKey,
         CookieFormKey $cookieFormKey,
         Config $config,
-        RedirectInterface $redirect
+        RedirectInterface $redirect,
+        ?SSOStateHelper $ssoStateHelper = null,
+        ?RequestInterface $request = null,
+        ?MessageManager $messageManager = null
     ) {
         $this->response = $response;
         $this->deciderHelper = $deciderHelper;
@@ -269,6 +293,12 @@ class OAuthRedirect implements OAuthRedirectInterface
         $this->cookieFormKey = $cookieFormKey;
         $this->config = $config;
         $this->redirect = $redirect;
+        $this->ssoStateHelper = $ssoStateHelper
+            ?: \Magento\Framework\App\ObjectManager::getInstance()->get(SSOStateHelper::class);
+        $this->request = $request
+            ?: \Magento\Framework\App\ObjectManager::getInstance()->get(RequestInterface::class);
+        $this->messageManager = $messageManager
+            ?: \Magento\Framework\App\ObjectManager::getInstance()->get(MessageManager::class);
     }
 
     /**
@@ -327,6 +357,10 @@ class OAuthRedirect implements OAuthRedirectInterface
         if ($code === '' || $scope === '' || $state === '') {
             $this->bugsnag->notifyError('OAuthRedirect', 'Bad Request');
             throw new WebapiException(__('Bad Request'), 0, WebapiException::HTTP_BAD_REQUEST);
+        }
+
+        if (!$this->checkState($state)) {
+            return;
         }
 
         list($clientID, $clientSecret, $boltPublicKey) = $this->ssoHelper->getOAuthConfiguration();
@@ -400,10 +434,30 @@ class OAuthRedirect implements OAuthRedirectInterface
                 }
             }
 
-            // The reference parameter is actually the Bolt Parent Quote ID
-            if ($reference !== '') {
+            // The reference parameter is actually the Bolt Parent Quote ID. It arrives in the query string,
+            // so it is only trusted when it names a quote held by the shopper's own checkout session.
+            // Otherwise no order or cart is linked; the login itself still completes.
+            $referenceBound = $reference !== '' && $this->isReferenceBoundToSession($reference);
+            if ($reference !== '' && !$referenceBound) {
+                $this->bugsnag->notifyError(
+                    'OAuthRedirect',
+                    'reference ' . $reference . ' does not match the checkout session, ignoring it'
+                );
+                // Product page checkout: Bolt can log the shopper in before the store page saves the order
+                // they just paid for. Order/Save links it then, if it is saved in this same session.
+                if (ctype_digit((string)$reference)) {
+                    $this->sessionHelper->setSsoPendingOrderLink($reference, $customer);
+                }
+            }
+
+            if ($referenceBound) {
                 $order = $this->cartHelper->getOrderByQuoteId($reference);
-                if ($order !== false) {
+                if ($order !== false && !$this->canAssignOrderToCustomer($order, $payload)) {
+                    $this->bugsnag->notifyError(
+                        'OAuthRedirect',
+                        'order for reference ' . $reference . ' is not a guest order for the verified SSO email'
+                    );
+                } elseif ($order !== false) {
                     $order->setCustomerId($customer->getId());
                     $order->setCustomerFirstname($customer->getFirstname());
                     $order->setCustomerMiddlename($customer->getMiddlename());
@@ -432,7 +486,7 @@ class OAuthRedirect implements OAuthRedirectInterface
                 } elseif($quote === false) {
                     $this->bugsnag->notifyError("Cannot find quote", "ID: {$reference}");
                 }
-            } else {
+            } elseif ($reference === '') {
                 // user logs in outside of bolt modal but we still need to update quote
                 // if it exists
                 $checkoutSession = $this->sessionHelper->getCheckoutSession();
@@ -464,6 +518,132 @@ class OAuthRedirect implements OAuthRedirectInterface
             $this->bugsnag->notifyException($e);
             throw new WebapiException(__('Internal Server Error'), 0, WebapiException::HTTP_INTERNAL_ERROR);
         }
+    }
+
+    /**
+     * Check that this shopper's session issued the state, which shows that the login started in this browser.
+     *
+     * Enforcement is behind a feature switch. While it is off a state that does not match is reported
+     * and the login goes on. A session that issued no state is not reported then, because that is every
+     * login until Bolt's scripts ask the storefront for a state.
+     *
+     * A refused login is answered here. A shopper whose browser was sent to this URL goes to the
+     * sign-in page with a message. A call made by Bolt's script gets a 403, so that Bolt can tell
+     * the login failed.
+     *
+     * @param string $state
+     *
+     * @return bool false when the login was refused and the shopper was sent to the sign-in page
+     *
+     * @throws WebapiException
+     */
+    private function checkState($state)
+    {
+        $result = $this->ssoStateHelper->consume($state);
+        if ($result === SSOStateHelper::RESULT_MATCH) {
+            return true;
+        }
+
+        $enforced = $this->deciderHelper->isSSOStateEnforced();
+        // "none_issued" is the normal case while Bolt's scripts do not ask the store for a state,
+        // so it is reported only once a switch says Bolt sends store states to this store
+        if ($enforced
+            || $result !== SSOStateHelper::RESULT_NONE_ISSUED
+            || $this->deciderHelper->isSSOStateNotIssuedReported()
+        ) {
+            $this->bugsnag->notifyError(
+                'OAuthRedirect',
+                'SSO state check failed (' . $result . '), ' . ($enforced ? 'login refused' : 'not enforced')
+            );
+        }
+        if (!$enforced) {
+            return true;
+        }
+        if (!$this->isPageNavigation()) {
+            throw new WebapiException(__('Forbidden'), 0, WebapiException::HTTP_FORBIDDEN);
+        }
+        $this->messageManager->addErrorMessage(__('We could not sign you in. Please sign in again.'));
+        $this->response->setRedirect($this->url->getUrl('customer/account/login'))->sendResponse();
+        return false;
+    }
+
+    /**
+     * Tells a browser that was sent to this URL apart from a call made by Bolt's script.
+     *
+     * @return bool
+     */
+    private function isPageNavigation()
+    {
+        $fetchMode = $this->request->getHeader('Sec-Fetch-Mode');
+        if ($fetchMode) {
+            return strtolower((string)$fetchMode) === 'navigate';
+        }
+        // browsers that do not send Sec-Fetch-Mode still ask for HTML when they load a page
+        return stripos((string)$this->request->getHeader('Accept'), 'text/html') !== false;
+    }
+
+    /**
+     * Whether the reference (Bolt parent quote id) belongs to the current checkout session:
+     * the session's quote, or the quote of the order just placed in it, or their Bolt parent quote.
+     *
+     * @param string $reference
+     *
+     * @return bool
+     */
+    private function isReferenceBoundToSession($reference)
+    {
+        $reference = (string)$reference;
+        if (!ctype_digit($reference)) {
+            return false;
+        }
+
+        $checkoutSession = $this->sessionHelper->getCheckoutSession();
+        if (!$checkoutSession) {
+            return false;
+        }
+
+        $sessionQuoteIds = array_unique(array_filter([
+            (string)$checkoutSession->getQuoteId(),
+            (string)$checkoutSession->getLastQuoteId(),
+            (string)$checkoutSession->getLastSuccessQuoteId(),
+        ]));
+
+        foreach ($sessionQuoteIds as $sessionQuoteId) {
+            if ($sessionQuoteId === $reference) {
+                return true;
+            }
+            // The session may hold the immutable (child) quote while Bolt refers to its parent
+            $sessionQuote = $this->cartHelper->getQuoteById($sessionQuoteId);
+            if ($sessionQuote && (string)$sessionQuote->getBoltParentQuoteId() === $reference) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Only a guest order placed with the SSO email may be moved into the SSO customer's account. The email need
+     * not be verified yet (a Bolt account created right after payment is not); the reference is already bound to
+     * this shopper's checkout session, which is what stops another shopper's order being claimed.
+     *
+     * @param \Magento\Sales\Api\Data\OrderInterface $order
+     * @param array                                    $payload id_token payload
+     *
+     * @return bool
+     */
+    private function canAssignOrderToCustomer($order, $payload)
+    {
+        if ($order->getCustomerId()) {
+            return false;
+        }
+
+        if (empty($payload['email'])) {
+            return false;
+        }
+
+        $orderEmail = strtolower(trim((string)$order->getCustomerEmail()));
+        return $orderEmail !== '' && $orderEmail === strtolower(trim((string)$payload['email']));
     }
 
     /**
