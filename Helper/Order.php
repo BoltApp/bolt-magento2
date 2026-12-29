@@ -112,6 +112,8 @@ class Order extends AbstractHelper
     const TP_VANTIV = 'vantiv';
     const TP_PAYPAL = 'paypal';
     const TP_AFTERPAY = 'afterpay';
+    // Bolt Payments processors: orders keep the store's own payment title.
+    const BOLT_PAYMENTS_PROCESSORS = [self::TP_VANTIV, 'jupico_payfac', 'rainforest_payfac'];
     const TP_METHOD_DISPLAY = [
         'paypal' => 'PayPal',
         'afterpay' => 'Afterpay',
