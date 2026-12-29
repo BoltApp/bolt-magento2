@@ -232,3 +232,25 @@ jobs:
           echo "::warning::[report-only] $reason"
           echo "ENFORCE_GATE is \"false\" — reporting the violation without failing the check."
           exit 0
+
+      # ---- Default-branch notifications (never from PR runs) -----------------
+      # Page GoAlert when a default-branch scan FAILS (push to the default branch
+      # or the weekly schedule): the Gate found new enforced findings, or the
+      # scan itself broke. Needs the GOALERT_SECURITY_URL secret: a GoAlert
+      # "Generic API" integration-key URL
+      # (https://goalert.bolt.me/api/v2/generic/incoming?token=...). Skips when unset.
+      # dedup keeps one open alert per repo+workflow instead of one per run.
+      - name: Page GoAlert on default-branch failure
+        if: ${{ failure() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.event_name == 'push') }}
+        env:
+          GOALERT_URL: ${{ secrets.GOALERT_SECURITY_URL }}
+          REPO: ${{ github.repository }}
+          BRANCH: ${{ github.ref_name }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [ -z "$GOALERT_URL" ]; then
+            echo "::notice::GOALERT_SECURITY_URL is not set — skipping the GoAlert page."
+            exit 0
+          fi
+          curl -sS -f -X POST "$GOALERT_URL" --data-urlencode "summary=Semgrep scan failed on ${REPO}@${BRANCH}" --data-urlencode "details=New enforced findings or a broken scan on the default branch. Run: ${RUN_URL}" --data-urlencode "dedup=security-scan-semgrep-${REPO}" > /dev/null
+          echo "GoAlert notified."

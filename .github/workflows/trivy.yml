@@ -255,3 +255,61 @@ jobs:
           echo "::warning::[report-only] $reason"
           echo "ENFORCE_GATE is \"false\" — reporting without failing. See the PR comment / job summary."
           exit 0
+
+      # ---- Default-branch notifications (never from PR runs) -----------------
+      # Weekly report: ONE Google Chat message with the TOTAL CRITICAL / HIGH /
+      # MEDIUM counts (vulns + misconfigs, unique per target/package/id) and the
+      # secret count on the default branch, as produced by the scheduled full
+      # scan above. Posts only when CRITICAL+HIGH >= 1 and only when the
+      # GCHAT_SECURITY_WEBHOOK secret (org-level, scoped per repo) is set.
+      - name: Weekly report to Google Chat
+        if: ${{ always() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && hashFiles('trivy-results.json') != '' }}
+        env:
+          GCHAT_WEBHOOK: ${{ secrets.GCHAT_SECURITY_WEBHOOK }}
+          REPO: ${{ github.repository }}
+          BRANCH: ${{ github.ref_name }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [ -z "$GCHAT_WEBHOOK" ]; then
+            echo "::notice::GCHAT_SECURITY_WEBHOOK is not set — skipping the Google Chat report."
+            exit 0
+          fi
+          count() {
+            jq -r --arg sev "$1" '
+              [ .Results[]? as $r
+                | ( ($r.Vulnerabilities // [])[]   | select(.Severity==$sev) | "\($r.Target)|\(.PkgName)|\(.VulnerabilityID)" ),
+                  ( ($r.Misconfigurations // [])[] | select(.Severity==$sev) | "\($r.Target)|\(.ID)" )
+              ] | unique | length' trivy-results.json
+          }
+          crit=$(count CRITICAL); high=$(count HIGH); med=$(count MEDIUM)
+          sec=$(jq '[ .Results[]? as $r | ($r.Secrets // [])[] | "\($r.Target)|\(.RuleID)|\(.StartLine)" ] | unique | length' trivy-results.json)
+          echo "TOTAL on $BRANCH: CRITICAL=$crit HIGH=$high MEDIUM=$med SECRETS=$sec"
+          if [ "$crit" -eq 0 ] && [ "$high" -eq 0 ]; then
+            echo "No CRITICAL/HIGH findings — nothing to report."
+            exit 0
+          fi
+          text="🔐 Weekly security scan · ${REPO}@${BRANCH} · Trivy: ${crit} CRITICAL / ${high} HIGH / ${med} MEDIUM (vuln + misconfig) · ${sec} secret(s) · ${RUN_URL}"
+          jq -n --arg t "$text" '{text: $t}' > gchat.json
+          curl -sS -f -X POST -H 'Content-Type: application/json' --data @gchat.json "$GCHAT_WEBHOOK" > /dev/null
+          echo "Posted."
+
+      # Page GoAlert when a default-branch scan FAILS (push to the default branch
+      # or the weekly schedule): the Gate found new enforced findings, or the
+      # scan itself broke. Needs the GOALERT_SECURITY_URL secret: a GoAlert
+      # "Generic API" integration-key URL
+      # (https://goalert.bolt.me/api/v2/generic/incoming?token=...). Skips when unset.
+      # dedup keeps one open alert per repo+workflow instead of one per run.
+      - name: Page GoAlert on default-branch failure
+        if: ${{ failure() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.event_name == 'push') }}
+        env:
+          GOALERT_URL: ${{ secrets.GOALERT_SECURITY_URL }}
+          REPO: ${{ github.repository }}
+          BRANCH: ${{ github.ref_name }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [ -z "$GOALERT_URL" ]; then
+            echo "::notice::GOALERT_SECURITY_URL is not set — skipping the GoAlert page."
+            exit 0
+          fi
+          curl -sS -f -X POST "$GOALERT_URL" --data-urlencode "summary=Trivy scan failed on ${REPO}@${BRANCH}" --data-urlencode "details=New enforced findings or a broken scan on the default branch. Run: ${RUN_URL}" --data-urlencode "dedup=security-scan-trivy-${REPO}" > /dev/null
+          echo "GoAlert notified."
