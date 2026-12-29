@@ -1,0 +1,24 @@
+# Semgrep ignore file
+# ---------------------------------------------------------------------------
+# Paths excluded from the Semgrep SAST scan. Each entry MUST carry a
+# justification — this is audit evidence for PCI vuln management, same as
+# .trivyignore. Prefer a narrow path or an inline `// nosemgrep: <rule-id>`
+# over a broad directory exclude. Re-review annually.
+#
+# IMPORTANT: a custom .semgrepignore REPLACES Semgrep's built-in defaults, so
+# the standard excludes (node_modules, build output, VCS, etc.) are restated
+# below — do not drop them or the scan will start walking node_modules.
+# ---------------------------------------------------------------------------
+
+# --- Semgrep default excludes (restated; see note above) ---
+.git/
+node_modules/
+vendor/
+dist/
+build/
+coverage/
+*.min.js
+*.map
+
+# --- Repo-specific suppressions (each justified) ---
+# (none yet)

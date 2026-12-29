@@ -1,0 +1,257 @@
+name: trivy
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+  schedule:
+    # Weekly, Monday 04:30 UTC == 10:00 Asia/Kolkata (IST daytime).
+    - cron: "30 4 * * 1"
+
+permissions: {}
+
+# The pre-existing master backlog is masked with a committed baseline
+# (.trivy-baseline): the Gate compares the scan to that snapshot and fails ONLY
+# on findings that are NEW relative to it, so enforcing from day one does not
+# turn PRs red for issues unrelated to the PR. Regenerate the baseline with
+# .github/gen-trivy-baseline.sh once backlog items are fixed so it shrinks.
+#
+# ENFORCE_GATE is a kill-switch, default "true" (enforce new findings). Set it to
+# "false" to make everything report-only in an emergency without deleting the
+# workflow.
+env:
+  ENFORCE_GATE: "true"
+
+concurrency:
+  group: trivy-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  scan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      security-events: write # upload SARIF to the Security tab (needs GHAS on private repos)
+      pull-requests: write # post the findings comment
+    steps:
+      - name: Checkout
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          persist-credentials: false
+
+      # NOTE: `version` pins the Trivy SCANNER BINARY and is a MANUAL pin —
+      # Dependabot bumps the `trivy-action` wrapper (the `uses:` SHA) but NOT
+      # this value. Bump it periodically to the latest Trivy release:
+      # https://github.com/aquasecurity/trivy/releases (keep both scan steps
+      # and .github/gen-trivy-baseline.sh in sync).
+      #
+      # Scan the filesystem for vulnerable dependencies, misconfigurations
+      # (Dockerfiles/IaC) and secrets. exit-code 0 here so later steps still
+      # run; the pass/fail decision is made by the "Gate" step below.
+      - name: Trivy scan (JSON)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          version: v0.71.2 # manual pin — see note above
+          scan-type: fs
+          scan-ref: .
+          scanners: vuln,secret,misconfig
+          severity: CRITICAL,HIGH,MEDIUM
+          ignore-unfixed: true
+          trivyignores: .trivyignore
+          timeout: 25m
+          format: json
+          output: trivy-results.json
+          exit-code: "0"
+
+      # SARIF only feeds the Security tab (Code scanning), which needs Advanced
+      # Security and is most useful on the default branch where it tracks state
+      # over time. On a PR it either 403s (no GHAS) or just duplicates the sticky
+      # comment — so skip this second scan on pull_request and run it only on
+      # push/schedule. Halves the per-PR cost of this workflow.
+      - name: Trivy scan (SARIF)
+        if: ${{ github.event_name != 'pull_request' }}
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          version: v0.71.2 # manual pin — keep in sync with the JSON scan above
+          scan-type: fs
+          scan-ref: .
+          scanners: vuln,secret,misconfig
+          severity: CRITICAL,HIGH,MEDIUM
+          ignore-unfixed: true
+          trivyignores: .trivyignore
+          timeout: 25m
+          format: sarif
+          output: trivy-results.sarif
+          exit-code: "0"
+
+      # Upload to the Security tab → Code scanning alerts. On a private repo
+      # this requires GitHub Advanced Security; without it the step 403s, so it
+      # is non-fatal and the PR comment + Gate below still enforce the policy.
+      - name: Upload SARIF to Security tab
+        if: ${{ always() && github.event_name != 'pull_request' && hashFiles('trivy-results.sarif') != '' }}
+        continue-on-error: true
+        uses: github/codeql-action/upload-sarif@8aad20d150bbac5944a9f9d289da16a4b0d87c1e # v4.36.2
+        with:
+          sarif_file: trivy-results.sarif
+          category: trivy
+
+      # Diff the scan against the committed baseline (.trivy-baseline): everything
+      # already on master is masked, and the Gate acts only on findings NEW
+      # relative to that snapshot. Fingerprints must match how the baseline was
+      # generated (.github/gen-trivy-baseline.sh):
+      #   vuln      = "vuln|Target|Pkg|CVE"
+      #   misconfig = "misconfig|Target|ID"        (no line number, survives movement)
+      #   secret    = "secret|Target|RuleID"       (pre-existing, grandfathered for the
+      #               initial rollout — each one is listed for triage in the PR that
+      #               introduced the baseline and must be removed/rotated, then dropped
+      #               from the baseline. A NEW secret of the same rule in the same file
+      #               would be masked, so regenerate the baseline as those are cleared.)
+      - name: Build summary
+        id: summary
+        if: ${{ always() && hashFiles('trivy-results.json') != '' }}
+        run: |
+          if [ -f .trivy-baseline ]; then
+            grep -v '^#' .trivy-baseline | grep -v '^$' | sort -u > baseline.keys
+          else
+            echo "::warning::.trivy-baseline not found — treating the baseline as empty (every finding counts as new)."
+            : > baseline.keys
+          fi
+
+          # head fingerprints with severity, tab-separated
+          jq -r '
+            .Results[]? as $r
+            | ( ($r.Vulnerabilities // [])[]   | "vuln|\($r.Target)|\(.PkgName)|\(.VulnerabilityID)\t\(.Severity)" ),
+              ( ($r.Misconfigurations // [])[] | "misconfig|\($r.Target)|\(.ID)\t\(.Severity)" ),
+              ( ($r.Secrets // [])[]           | "secret|\($r.Target)|\(.RuleID)\tSECRET" )
+          ' trivy-results.json > head.kv
+          cut -f1 head.kv | sort -u > head.keys
+
+          # new = in head, not in baseline
+          comm -23 head.keys baseline.keys > new.keys || true
+          awk -F'\t' 'NR==FNR{n[$1]=1;next} ($1 in n)' new.keys head.kv | sort -u > new.kv || true
+
+          newCrit=$(awk -F'\t' '$2=="CRITICAL"' new.kv | wc -l | tr -d ' ')
+          newHigh=$(awk -F'\t' '$2=="HIGH"'     new.kv | wc -l | tr -d ' ')
+          newMed=$(awk  -F'\t' '$2=="MEDIUM"'   new.kv | wc -l | tr -d ' ')
+          newSec=$(awk  -F'\t' '$2=="SECRET"'   new.kv | wc -l | tr -d ' ')
+
+          # totals (context only)
+          total=$(wc -l < head.keys | tr -d ' ')
+          masked=$(comm -12 head.keys baseline.keys | wc -l | tr -d ' ')
+
+          {
+            echo "newCrit=$newCrit"
+            echo "newHigh=$newHigh"
+            echo "newMed=$newMed"
+            echo "newSec=$newSec"
+          } >> "$GITHUB_OUTPUT"
+
+          {
+            echo "## Trivy scan results (baseline-diffed)"
+            echo ""
+            echo "Fails on findings **new vs the committed \`.trivy-baseline\`**: any new **CRITICAL** or **HIGH** vuln/misconfig, or any new **secret**. New MEDIUM is reported, not enforced. \`--ignore-unfixed\` is on."
+            echo ""
+            echo "| Class | New (not in baseline) |"
+            echo "| --- | --- |"
+            echo "| CRITICAL (vuln/misconfig) | $newCrit |"
+            echo "| HIGH (vuln/misconfig) | $newHigh |"
+            echo "| MEDIUM (vuln/misconfig, report-only) | $newMed |"
+            echo "| Secrets | $newSec |"
+            echo ""
+            echo "_Baseline masks $masked of $total current findings._"
+            echo ""
+            if [ "$newCrit" -ge 1 ] || [ "$newHigh" -ge 1 ] || [ "$newSec" -ge 1 ]; then
+              if [ "$ENFORCE_GATE" = "true" ]; then
+                echo "❌ **New findings introduced — this check fails.**"
+              else
+                echo "⚠️ **New findings introduced — report-only mode (\`ENFORCE_GATE=false\`); not failing.**"
+              fi
+            else
+              echo "✅ No new enforced findings vs baseline."
+            fi
+            echo ""
+            echo "<details><summary>New findings (not in baseline)</summary>"
+            echo ""
+            echo '```'
+            if [ -s new.kv ]; then sed 's/\t/  /' new.kv | head -200; else echo "(none)"; fi
+            echo '```'
+            echo "</details>"
+          } > summary.md
+          cat summary.md >> "$GITHUB_STEP_SUMMARY"
+
+      # Sticky comment via actions/github-script (GitHub-owned, so it passes repos
+      # that restrict third-party actions). Finds the previous comment by its
+      # hidden marker and updates it in place, else creates one.
+      # continue-on-error: on a fork PR the GITHUB_TOKEN is read-only, so this
+      # 403s. Without this it would fail the job BEFORE the Gate runs and lose
+      # the actual verdict — let the comment fail softly; the Gate is the source
+      # of truth.
+      - name: Comment on PR
+        if: ${{ always() && github.event_name == 'pull_request' && hashFiles('summary.md') != '' }}
+        continue-on-error: true
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8.0.0
+        with:
+          script: |
+            const fs = require('fs');
+            const marker = '<!-- sticky-comment:trivy -->';
+            const body = marker + '\n' + fs.readFileSync('summary.md', 'utf8');
+            const { owner, repo } = context.repo;
+            const issue_number = context.issue.number;
+            const comments = await github.paginate(github.rest.issues.listComments, { owner, repo, issue_number, per_page: 100 });
+            const existing = comments.find(c => c.body && c.body.startsWith(marker));
+            if (existing) {
+              await github.rest.issues.updateComment({ owner, repo, comment_id: existing.id, body });
+            } else {
+              await github.rest.issues.createComment({ owner, repo, issue_number, body });
+            }
+
+      # Final gate. Runs last so SARIF + comment are already posted.
+      #
+      # `if: always()` (NOT `steps.summary.outcome == 'success'`): if the scan
+      # never produced trivy-results.json (DB download failure, network blip,
+      # tool crash — the scan steps use exit-code 0 so they never fail loudly),
+      # the summary step is skipped. A gate gated on `outcome == 'success'` would
+      # then ALSO be skipped, the job would report success, and a PR with
+      # CRITICAL CVEs would merge unblocked. Instead we always run the gate and
+      # treat a missing/failed summary as a policy violation (fail-closed).
+      #
+      # ENFORCE_GATE controls the final action: when "true" a violation exits 1
+      # and fails the check; when "false" (report-only) the violation is logged
+      # as a warning and the job exits 0. The detection logic is identical in
+      # both modes — only the exit differs — so flipping the switch needs no
+      # other change.
+      - name: Gate
+        if: ${{ always() }}
+        env:
+          SUMMARY_OUTCOME: ${{ steps.summary.outcome }}
+          NEW_CRIT: ${{ steps.summary.outputs.newCrit }}
+          NEW_HIGH: ${{ steps.summary.outputs.newHigh }}
+          NEW_MED: ${{ steps.summary.outputs.newMed }}
+          NEW_SEC: ${{ steps.summary.outputs.newSec }}
+        run: |
+          violation=0
+          reason=""
+          if [ "$SUMMARY_OUTCOME" != "success" ]; then
+            violation=1
+            reason="Trivy scan did not complete successfully (summary step: $SUMMARY_OUTCOME) — treated as a policy violation (fail-closed)."
+          else
+            echo "NEW: CRITICAL=$NEW_CRIT HIGH=$NEW_HIGH MEDIUM=$NEW_MED SECRETS=$NEW_SEC"
+            if [ "$NEW_CRIT" -ge 1 ] || [ "$NEW_HIGH" -ge 1 ] || [ "$NEW_SEC" -ge 1 ]; then
+              violation=1
+              reason="Trivy: new findings vs baseline — new CRITICAL=$NEW_CRIT, new HIGH=$NEW_HIGH, new secrets=$NEW_SEC. New MEDIUM=$NEW_MED is report-only."
+            fi
+          fi
+
+          if [ "$violation" -eq 0 ]; then
+            echo "Trivy policy satisfied (no new enforced findings vs baseline)."
+            exit 0
+          fi
+
+          if [ "$ENFORCE_GATE" = "true" ]; then
+            echo "::error::$reason"
+            exit 1
+          fi
+          echo "::warning::[report-only] $reason"
+          echo "ENFORCE_GATE is \"false\" — reporting without failing. See the PR comment / job summary."
+          exit 0

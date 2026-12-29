@@ -1,0 +1,17 @@
+# Trivy ignore file
+# ---------------------------------------------------------------------------
+# Suppress accepted/known-irrelevant findings here, one ID per line.
+# Each suppression MUST carry a justification and (ideally) an expiry date so
+# it can be re-reviewed — this is audit evidence for PCI vuln management.
+#
+# The pre-existing backlog is NOT suppressed here; it is grandfathered via the
+# committed .trivy-baseline (see .github/workflows/trivy.yml), which only masks
+# findings that already existed when scanning was introduced.
+#
+# Examples:
+#   CVE-2024-XXXXX exp:2026-12-31  # not reachable; tracked in JIRA-1234
+#   AVD-DS-0002                    # accepted Dockerfile misconfig, see ADR-5
+#
+# ---------------------------------------------------------------------------
+
+# No CVEs are pre-allowlisted.
