@@ -102,41 +102,75 @@ jobs:
       # generated (.github/gen-trivy-baseline.sh):
       #   vuln      = "vuln|Target|Pkg|CVE"
       #   misconfig = "misconfig|Target|ID"        (no line number, survives movement)
-      #   secret    = "secret|Target|RuleID"       (pre-existing, grandfathered for the
-      #               initial rollout — each one is listed for triage in the PR that
-      #               introduced the baseline and must be removed/rotated, then dropped
-      #               from the baseline. A NEW secret of the same rule in the same file
-      #               would be masked, so regenerate the baseline as those are cleared.)
+      #   secret    = "secret|Target|RuleID"       (no line number and never the matched
+      #               value, so the baseline and this summary stay free of secret material)
+      #
+      # The baseline is a MULTISET: one line per reported occurrence, so a file/rule
+      # (or target/package/CVE) that Trivy reports N times is listed N times. Head and
+      # baseline are compared as sorted multisets (`comm -23` on sorted, NOT
+      # de-duplicated, lists), so only occurrences BEYOND the baselined count are new.
+      # That is what makes grandfathering safe: a second secret of an already-
+      # baselined rule in an already-baselined file still fails the Gate, because
+      # only the reviewed occurrences were baselined. The grandfathered secrets are
+      # listed for triage in the PR that introduced the baseline and must be
+      # removed/rotated, then the baseline regenerated so they drop out.
       - name: Build summary
         id: summary
-        if: ${{ always() && hashFiles('trivy-results.json') != '' }}
+        if: ${{ always() }}
         run: |
+          # Reviewer-facing fail-closed: if the scan left no JSON (DB download
+          # failure, crash — the scan steps use exit-code 0 so they never fail
+          # loudly), do NOT skip this step: that would leave a stale "✅" sticky
+          # comment from an earlier run in place. Write a "Scan incomplete"
+          # verdict so the comment is replaced, and fail this step so the Gate
+          # (which treats a non-success summary as a violation) stays fail-closed.
+          if [ ! -s trivy-results.json ]; then
+            {
+              echo "## Trivy scan results"
+              echo ""
+              echo "❌ **Scan incomplete** — the Trivy scan produced no results file, so there is nothing to compare against the baseline and this check fails (fail-closed). See the job log."
+            } > summary.md
+            cat summary.md >> "$GITHUB_STEP_SUMMARY"
+            echo "::error::Trivy scan incomplete — trivy-results.json was not produced; no result to report."
+            exit 1
+          fi
+
+          # Byte-order sorting everywhere so `comm` sees identical collation for a
+          # baseline generated on a developer machine and a head sorted on the runner.
+          export LC_ALL=C
+
+          # Baseline: one line per grandfathered OCCURRENCE (multiset) — sort, do not -u.
           if [ -f .trivy-baseline ]; then
-            grep -v '^#' .trivy-baseline | grep -v '^$' | sort -u > baseline.keys
+            grep -v '^#' .trivy-baseline | grep -v '^$' | sort > baseline.keys
           else
             echo "::warning::.trivy-baseline not found — treating the baseline as empty (every finding counts as new)."
             : > baseline.keys
           fi
 
-          # head fingerprints with severity, tab-separated
+          # Head fingerprints with severity, tab-separated, one line per occurrence.
+          # KEEP IN LOCKSTEP with the jq in .github/gen-trivy-baseline.sh.
           jq -r '
             .Results[]? as $r
             | ( ($r.Vulnerabilities // [])[]   | "vuln|\($r.Target)|\(.PkgName)|\(.VulnerabilityID)\t\(.Severity)" ),
               ( ($r.Misconfigurations // [])[] | "misconfig|\($r.Target)|\(.ID)\t\(.Severity)" ),
               ( ($r.Secrets // [])[]           | "secret|\($r.Target)|\(.RuleID)\tSECRET" )
           ' trivy-results.json > head.kv
-          cut -f1 head.kv | sort -u > head.keys
+          cut -f1 head.kv | sort > head.keys
 
-          # new = in head, not in baseline
+          # new = occurrences in head beyond the count in the baseline (multiset
+          # difference: `comm` on sorted lists with duplicates drops one head line
+          # per matching baseline line, so a key baselined twice and seen three
+          # times yields exactly one new line).
           comm -23 head.keys baseline.keys > new.keys || true
-          awk -F'\t' 'NR==FNR{n[$1]=1;next} ($1 in n)' new.keys head.kv | sort -u > new.kv || true
+          # Re-attach the severity (a function of the key) — one line per new occurrence.
+          awk -F'\t' 'NR==FNR{s[$1]=$2;next} {print $1 "\t" s[$1]}' head.kv new.keys > new.kv || true
 
           newCrit=$(awk -F'\t' '$2=="CRITICAL"' new.kv | wc -l | tr -d ' ')
           newHigh=$(awk -F'\t' '$2=="HIGH"'     new.kv | wc -l | tr -d ' ')
           newMed=$(awk  -F'\t' '$2=="MEDIUM"'   new.kv | wc -l | tr -d ' ')
           newSec=$(awk  -F'\t' '$2=="SECRET"'   new.kv | wc -l | tr -d ' ')
 
-          # totals (context only)
+          # totals (context only): occurrences, and how many the baseline absorbs
           total=$(wc -l < head.keys | tr -d ' ')
           masked=$(comm -12 head.keys baseline.keys | wc -l | tr -d ' ')
 
@@ -159,7 +193,7 @@ jobs:
             echo "| MEDIUM (vuln/misconfig, report-only) | $newMed |"
             echo "| Secrets | $newSec |"
             echo ""
-            echo "_Baseline masks $masked of $total current findings._"
+            echo "_Baseline masks $masked of $total current finding occurrences (same file/rule reported twice counts twice; an occurrence beyond the baselined count is new)._"
             echo ""
             if [ "$newCrit" -ge 1 ] || [ "$newHigh" -ge 1 ] || [ "$newSec" -ge 1 ]; then
               if [ "$ENFORCE_GATE" = "true" ]; then
@@ -174,7 +208,8 @@ jobs:
             echo "<details><summary>New findings (not in baseline)</summary>"
             echo ""
             echo '```'
-            if [ -s new.kv ]; then sed 's/\t/  /' new.kv | head -200; else echo "(none)"; fi
+            # Fingerprints only (never the matched text or line); repeats shown as "Nx".
+            if [ -s new.kv ]; then sort new.kv | uniq -c | sed -E 's/^ *([0-9]+) /\1x  /; s/\t/  /' | head -200; else echo "(none)"; fi
             echo '```'
             echo "</details>"
           } > summary.md

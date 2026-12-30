@@ -122,10 +122,29 @@ jobs:
 
       - name: Build summary
         id: summary
-        if: ${{ always() && hashFiles('semgrep-results.json') != '' }}
+        if: ${{ always() }}
         env:
           USE_BASELINE: ${{ steps.scan.outputs.use_baseline }}
+          SCAN_OUTCOME: ${{ steps.scan.outcome }}
+          SCAN_EXIT: ${{ steps.scan.outputs.exit_code }}
         run: |
+          # Reviewer-facing fail-closed: if the scan step did not succeed (an exit
+          # code other than 0/1 — e.g. 7 = invalid rule config, where Semgrep
+          # still writes a JSON with empty `results`) or left no JSON, do NOT diff
+          # it and claim "no new findings". Write a "Scan incomplete" verdict so
+          # the sticky comment replaces any stale ✅ from an earlier run, and fail
+          # this step so the Gate stays fail-closed.
+          if [ "$SCAN_OUTCOME" != "success" ] || [ ! -s semgrep-results.json ]; then
+            {
+              echo "## Semgrep SAST results"
+              echo ""
+              echo "❌ **Scan incomplete** — the Semgrep scan step finished with outcome \`$SCAN_OUTCOME\` (exit code \`${SCAN_EXIT:-unknown}\`; only 0 and 1 are results)$( [ -s semgrep-results.json ] || echo ', and no results file was produced'). There is nothing to compare against the baseline, so this check fails (fail-closed). See the job log."
+            } > semgrep-summary.md
+            cat semgrep-summary.md >> "$GITHUB_STEP_SUMMARY"
+            echo "::error::Semgrep scan incomplete (scan step outcome: $SCAN_OUTCOME, exit code: ${SCAN_EXIT:-unknown}) — no result to report."
+            exit 1
+          fi
+
           # With --baseline-commit the JSON already contains ONLY findings the
           # PR/push introduces; without a baseline it is the full backlog and the
           # Gate treats the run as report-only.
