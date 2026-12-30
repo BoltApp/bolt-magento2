@@ -23,6 +23,7 @@ use Bolt\Boltpay\Model\Payment as BoltPayment;
 use Magento\Sales\Model\Order;
 use Bolt\Boltpay\Test\Unit\BoltTestCase;
 use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 
 /**
@@ -95,33 +96,89 @@ class InfoTest extends BoltTestCase
 
     /**
      * @test
+     * that a card order processed by Bolt Payments shows the title set in the store
+     *
+     * @dataProvider boltPaymentsProcessorProvider
+     *
+     * @param string|null $processor
      */
     #[Test]
-    public function displayPaymentMethodTitleCreditCard()
+    #[DataProvider('boltPaymentsProcessorProvider')]
+    public function displayPaymentMethodTitleCreditCard($processor)
     {
         $this->mock->expects(self::once())->method('getInfo')->willReturnSelf();
-        $this->mock->expects(self::once())->method('getAdditionalInformation')->willReturn('vantiv');
-        $paymentMock = $this->createPartialMockWithMethods(
-            BoltPayment::class,
-            [
-                'getConfigData',
-            ]
-        );
-        $orderMock = $this->createPartialMockWithMethods(
-            Order::class,
-            [
-                'getStoreId',
-            ]
-        );
+        $this->mock->expects(self::once())->method('getAdditionalInformation')->willReturn($processor);
+        $this->expectStoreTitle('Bolt Pay');
+        $this->assertEquals('Bolt Pay', $this->mock->displayPaymentMethodTitle());
+    }
+
+    /**
+     * Data provider for {@see displayPaymentMethodTitleCreditCard}
+     *
+     * @return array
+     */
+    public static function boltPaymentsProcessorProvider()
+    {
+        return [
+            'no processor'      => [null],
+            'vantiv'            => ['vantiv'],
+            'jupico_payfac'     => ['jupico_payfac'],
+            'rainforest_payfac' => ['rainforest_payfac'],
+        ];
+    }
+
+    /**
+     * @test
+     * that a processor outside Bolt Payments is still named, even without a display name of its own
+     */
+    #[Test]
+    public function displayPaymentMethodTitleOutsideProcessor()
+    {
+        $this->mock->expects(self::once())->method('getInfo')->willReturnSelf();
+        $this->mock->expects(self::once())->method('getAdditionalInformation')->willReturn('stripe');
+        $this->assertEquals('Bolt-Stripe', $this->mock->displayPaymentMethodTitle());
+    }
+
+    /**
+     * @test
+     * that an order created through the API shows the title Bolt sent
+     */
+    #[Test]
+    public function displayPaymentMethodTitleApiFlow()
+    {
+        $this->mock->setData('cc_trans_id', 'TEST-BOLT-TRNX');
+        $this->mock->expects(self::once())->method('getInfo')->willReturnSelf();
+        $this->mock->expects(self::once())->method('getAdditionalData')->willReturn('Bolt-PayPal');
+        $this->assertEquals('Bolt-PayPal', $this->mock->displayPaymentMethodTitle());
+    }
+
+    /**
+     * @test
+     * that an order created through the API without a title from Bolt shows the title set in the store
+     */
+    #[Test]
+    public function displayPaymentMethodTitleApiFlowWithoutTitle()
+    {
+        $this->mock->setData('cc_trans_id', 'TEST-BOLT-TRNX');
+        $this->mock->expects(self::once())->method('getInfo')->willReturnSelf();
+        $this->mock->expects(self::once())->method('getAdditionalData')->willReturn(null);
+        $this->expectStoreTitle('Bolt Pay');
+        $this->assertEquals('Bolt Pay', $this->mock->displayPaymentMethodTitle());
+    }
+
+    /**
+     * Expects the title to be read once from the store configuration
+     *
+     * @param string $title
+     */
+    private function expectStoreTitle($title)
+    {
+        $paymentMock = $this->createPartialMockWithMethods(BoltPayment::class, ['getConfigData']);
+        $orderMock = $this->createPartialMockWithMethods(Order::class, ['getStoreId']);
         $orderMock->expects(self::once())->method('getStoreId')->willReturn(1);
-        $paymentMock->expects(self::once())->method('getConfigData')->willReturn('Bolt Pay');
+        $paymentMock->expects(self::once())->method('getConfigData')->with('title', 1)->willReturn($title);
         $this->mock->expects(self::once())->method('getMethod')->willReturn($paymentMock);
         $this->mock->expects(self::once())->method('getOrder')->willReturn($orderMock);
-        $data = TestHelper::invokeMethod($this->mock, 'displayPaymentMethodTitle', [null]);
-        $this->assertEquals(
-            'Bolt Pay',
-            $data
-        );
     }
 
     /**

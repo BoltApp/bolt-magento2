@@ -94,10 +94,12 @@ class Info extends \Magento\Payment\Block\Info
         $token = $info->getAdditionalData();
         $boltProcessor = $info->getAdditionalInformation('processor');
         //this check must be done first as applepay is not a processor. If done with the rest of the alternative
-        //processors after the vantiv check then the display would be wrong.
+        //processors after the Bolt Payments check then the display would be wrong.
         if (!empty($token) && $token == "applepay") {
             $paymentTitle = 'Bolt-' . ucfirst($token);
-        } elseif (empty($boltProcessor) || $boltProcessor == \Bolt\Boltpay\Helper\Order::TP_VANTIV) {
+        } elseif (empty($boltProcessor)
+            || in_array($boltProcessor, \Bolt\Boltpay\Helper\Order::BOLT_PAYMENTS_PROCESSORS, true)
+        ) {
             $paymentTitle = $this->getMethod()->getConfigData('title', $info->getOrder()->getStoreId());
         } else {
             $paymentTitle = array_key_exists($boltProcessor, \Bolt\Boltpay\Helper\Order::TP_METHOD_DISPLAY)
