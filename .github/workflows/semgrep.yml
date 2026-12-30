@@ -94,6 +94,8 @@ jobs:
           echo "use_baseline=$USE_BASELINE" >> "$GITHUB_OUTPUT"
           echo "Baseline: USE_BASELINE=$USE_BASELINE SHA=${BASELINE_SHA:-<none>}"
 
+          rc=0
+
           # shellcheck disable=SC2086
           semgrep scan \
             --config p/default \
@@ -107,7 +109,16 @@ jobs:
             --json \
             --output semgrep-results.json \
             --metrics off \
-            . || true
+            . || rc=$?
+          echo "exit_code=$rc" >> "$GITHUB_OUTPUT"
+          # 0 = clean, 1 = findings (--error). Anything else (2 = fatal error,
+          # 7 = invalid config, ...) means the scan did NOT complete, even if a
+          # JSON file with empty `results` was written: fail here so the Gate
+          # fails closed and the default-branch page fires.
+          if [ "$rc" -ne 0 ] && [ "$rc" -ne 1 ]; then
+            echo "::error::Semgrep exited with code $rc — the scan did not complete (only 0 and 1 are results)."
+            exit "$rc"
+          fi
 
       - name: Build summary
         id: summary
@@ -198,15 +209,16 @@ jobs:
       - name: Gate
         if: ${{ always() }}
         env:
+          SCAN_OUTCOME: ${{ steps.scan.outcome }}
           SUMMARY_OUTCOME: ${{ steps.summary.outcome }}
           USE_BASELINE: ${{ steps.scan.outputs.use_baseline }}
           ERR: ${{ steps.summary.outputs.err }}
         run: |
           violation=0
           reason=""
-          if [ "$SUMMARY_OUTCOME" != "success" ]; then
+          if [ "$SCAN_OUTCOME" != "success" ] || [ "$SUMMARY_OUTCOME" != "success" ]; then
             violation=1
-            reason="Semgrep scan did not complete successfully (summary step: $SUMMARY_OUTCOME) — treated as a policy violation (fail-closed)."
+            reason="Semgrep scan did not complete successfully (scan step: $SCAN_OUTCOME, summary step: $SUMMARY_OUTCOME) — treated as a policy violation (fail-closed)."
           elif [ "$USE_BASELINE" != "true" ]; then
             # Full-tree scan (schedule/dispatch/unreachable base) = the whole
             # backlog; never fail on it, just report.
@@ -252,5 +264,11 @@ jobs:
             echo "::notice::GOALERT_SECURITY_URL is not set — skipping the GoAlert page."
             exit 0
           fi
-          curl -sS -f -X POST "$GOALERT_URL" --data-urlencode "summary=Semgrep scan failed on ${REPO}@${BRANCH}" --data-urlencode "details=New enforced findings or a broken scan on the default branch. Run: ${RUN_URL}" --data-urlencode "dedup=security-scan-semgrep-${REPO}" > /dev/null
-          echo "GoAlert notified."
+          # No -L on purpose: while the public Pomerium route is not active the
+          # SSO gate answers 302, which is NOT a delivered page. `curl -f` treats
+          # 3xx as success, so check the status explicitly: only 2xx passes.
+          code=$(curl -sS -o /dev/null -w '%{http_code}' -X POST "$GOALERT_URL" --data-urlencode "summary=Semgrep scan failed on ${REPO}@${BRANCH}" --data-urlencode "details=New enforced findings or a broken scan on the default branch. Run: ${RUN_URL}" --data-urlencode "dedup=security-scan-semgrep-${REPO}") || code="000"
+          case "$code" in
+            2??) echo "GoAlert notified (HTTP $code)." ;;
+            *)   echo "::error::GoAlert returned HTTP $code (expected 2xx) — page not delivered."; exit 1 ;;
+          esac

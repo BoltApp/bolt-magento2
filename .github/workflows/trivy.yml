@@ -290,8 +290,13 @@ jobs:
           fi
           text="🔐 Weekly security scan · ${REPO}@${BRANCH} · Trivy: ${crit} CRITICAL / ${high} HIGH / ${med} MEDIUM (vuln + misconfig) · ${sec} secret(s) · ${RUN_URL}"
           jq -n --arg t "$text" '{text: $t}' > gchat.json
-          curl -sS -f -X POST -H 'Content-Type: application/json' --data @gchat.json "$GCHAT_WEBHOOK" > /dev/null
-          echo "Posted."
+          # No -L on purpose: a redirect (for example to a login page) means the
+          # message was NOT delivered, so only a 2xx response counts as success.
+          code=$(curl -sS -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' --data @gchat.json "$GCHAT_WEBHOOK") || code="000"
+          case "$code" in
+            2??) echo "Posted (HTTP $code)." ;;
+            *)   echo "::error::Google Chat webhook returned HTTP $code (expected 2xx) — report not delivered."; exit 1 ;;
+          esac
 
       # Page GoAlert when a default-branch scan FAILS (push to the default branch
       # or the weekly schedule): the Gate found new enforced findings, or the
@@ -311,5 +316,11 @@ jobs:
             echo "::notice::GOALERT_SECURITY_URL is not set — skipping the GoAlert page."
             exit 0
           fi
-          curl -sS -f -X POST "$GOALERT_URL" --data-urlencode "summary=Trivy scan failed on ${REPO}@${BRANCH}" --data-urlencode "details=New enforced findings or a broken scan on the default branch. Run: ${RUN_URL}" --data-urlencode "dedup=security-scan-trivy-${REPO}" > /dev/null
-          echo "GoAlert notified."
+          # No -L on purpose: while the public Pomerium route is not active the
+          # SSO gate answers 302, which is NOT a delivered page. `curl -f` treats
+          # 3xx as success, so check the status explicitly: only 2xx passes.
+          code=$(curl -sS -o /dev/null -w '%{http_code}' -X POST "$GOALERT_URL" --data-urlencode "summary=Trivy scan failed on ${REPO}@${BRANCH}" --data-urlencode "details=New enforced findings or a broken scan on the default branch. Run: ${RUN_URL}" --data-urlencode "dedup=security-scan-trivy-${REPO}") || code="000"
+          case "$code" in
+            2??) echo "GoAlert notified (HTTP $code)." ;;
+            *)   echo "::error::GoAlert returned HTTP $code (expected 2xx) — page not delivered."; exit 1 ;;
+          esac
