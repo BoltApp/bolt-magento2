@@ -1,5 +1,5 @@
 # Dockerfile
-FROM cimg/php:8.4.27
+FROM cimg/php:8.6.1
 
 USER root
 ENV LANG=C.UTF-8

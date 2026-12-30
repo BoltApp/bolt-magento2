@@ -1,5 +1,5 @@
 # Dockerfile
-FROM circleci/php:7.1-apache-node-browsers-legacy
+FROM circleci/php:8.0-apache-node-browsers-legacy
 
 USER root
 ENV LANG=C.UTF-8
