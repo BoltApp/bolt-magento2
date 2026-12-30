@@ -35,7 +35,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  scan:
+  gitleaks:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
