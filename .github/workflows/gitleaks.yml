@@ -1,0 +1,206 @@
+name: gitleaks
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+  schedule:
+    # Weekly, Monday 04:30 UTC == 10:00 Asia/Kolkata (IST daytime).
+    - cron: "30 4 * * 1"
+
+permissions: {}
+
+# Secret detection with gitleaks (MIT, no account, nothing leaves CI). It
+# complements Trivy's secret rules with ~190 patterns plus entropy-based
+# generic-key detection (Trivy missed a real API key that Semgrep caught).
+#
+# * pull_request: scans ONLY the commits the PR adds (base..head), so secrets
+#   already on master never turn an unrelated PR red.
+# * push to master / weekly: scans the checked-out tree.
+# * Pre-existing findings are grandfathered FILE-level in .gitleaks.toml
+#   ([[allowlists]].paths — same granularity as .trivy-baseline's secret lines);
+#   a NEW secret in an allowlisted file is masked too, so remove entries as
+#   secrets are rotated. Regenerate with .github/gen-gitleaks-allowlist.sh on
+#   the default branch only.
+#
+# ENFORCE_GATE is the same kill-switch as in trivy.yml / semgrep.yml.
+env:
+  ENFORCE_GATE: "true"
+  # Manual pin — Dependabot does not bump these. Checksum of gitleaks_<v>_linux_x64.tar.gz.
+  GITLEAKS_VERSION: "8.30.1"
+  GITLEAKS_SHA256: "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb"
+
+concurrency:
+  group: gitleaks-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  gitleaks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      security-events: write # upload SARIF to the Security tab (needs GHAS on private repos)
+      pull-requests: write # post the findings comment
+    steps:
+      - name: Checkout
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # PR mode scans base..head, so the history must be present
+
+      - name: Install gitleaks (pinned, checksum-verified)
+        run: |
+          curl -sSfL -o gitleaks.tgz "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "${GITLEAKS_SHA256}  gitleaks.tgz" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/gitleaks"
+          tar -xzf gitleaks.tgz -C "$RUNNER_TEMP/gitleaks" gitleaks
+          rm -f gitleaks.tgz
+          echo "$RUNNER_TEMP/gitleaks" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/gitleaks/gitleaks" version
+
+      # --exit-code 0: findings are decided by the Gate below, so only a broken
+      # scan (bad config, crash) makes this step fail — and that fails closed.
+      - name: Gitleaks scan
+        id: scan
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          rc=0
+          if [ "$EVENT" = "pull_request" ]; then
+            echo "PR mode: scanning commits ${BASE_SHA}..${HEAD_SHA} only"
+            gitleaks git . --redact --no-banner --exit-code 0 \
+              --log-opts="--no-merges ${BASE_SHA}..${HEAD_SHA}" \
+              --report-format json --report-path gitleaks.json || rc=$?
+          else
+            echo "Tree mode: scanning the checked-out tree"
+            gitleaks dir . --redact --no-banner --exit-code 0 \
+              --report-format json --report-path gitleaks.json || rc=$?
+          fi
+          if [ "$rc" -ne 0 ]; then
+            echo "::error::gitleaks exited with code $rc — the scan did not complete."
+            exit "$rc"
+          fi
+          [ -f gitleaks.json ] || echo '[]' > gitleaks.json
+
+      # Security tab (Code scanning) needs Advanced Security on private repos;
+      # without it the upload 403s, so it is non-fatal. Default branch only.
+      - name: Gitleaks scan (SARIF)
+        if: ${{ github.event_name != 'pull_request' }}
+        continue-on-error: true
+        run: gitleaks dir . --redact --no-banner --exit-code 0 --report-format sarif --report-path gitleaks.sarif
+
+      - name: Upload SARIF to Security tab
+        if: ${{ always() && github.event_name != 'pull_request' && hashFiles('gitleaks.sarif') != '' }}
+        continue-on-error: true
+        uses: github/codeql-action/upload-sarif@8aad20d150bbac5944a9f9d289da16a4b0d87c1e # v4.36.2
+        with:
+          sarif_file: gitleaks.sarif
+          category: gitleaks
+
+      - name: Build summary
+        id: summary
+        if: ${{ always() && hashFiles('gitleaks.json') != '' }}
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          total=$(jq length gitleaks.json)
+          echo "findings=$total" >> "$GITHUB_OUTPUT"
+          if [ "$EVENT" = "pull_request" ]; then scope="commits this PR adds"; else scope="the whole tree (minus the .gitleaks.toml allowlist)"; fi
+          {
+            echo "## gitleaks secret scan"
+            echo ""
+            echo "Scope: **$scope**. Pre-existing findings are grandfathered file-level in \`.gitleaks.toml\`; any finding here is new and fails the check. Secret values are redacted."
+            echo ""
+            echo "| Rule | Count |"
+            echo "| --- | --- |"
+            if [ "$total" -gt 0 ]; then jq -r 'group_by(.RuleID)[] | "| \(.[0].RuleID) | \(length) |"' gitleaks.json; else echo "| (none) | 0 |"; fi
+            echo ""
+            if [ "$total" -ge 1 ]; then
+              if [ "$ENFORCE_GATE" = "true" ]; then echo "❌ **$total secret(s) found — this check fails.**"; else echo "⚠️ **$total secret(s) found — report-only mode (\`ENFORCE_GATE=false\`); not failing.**"; fi
+              echo ""
+              echo "<details><summary>Locations (file:line, rule)</summary>"
+              echo ""
+              echo '```'
+              jq -r '.[] | "\(.File):\(.StartLine)  \(.RuleID)"' gitleaks.json | sort -u | head -200
+              echo '```'
+              echo "</details>"
+            else
+              echo "✅ No secrets found."
+            fi
+          } > summary.md
+          cat summary.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Comment on PR
+        if: ${{ always() && github.event_name == 'pull_request' && hashFiles('summary.md') != '' }}
+        continue-on-error: true
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8.0.0
+        with:
+          script: |
+            const fs = require('fs');
+            const marker = '<!-- sticky-comment:gitleaks -->';
+            const body = marker + '\n' + fs.readFileSync('summary.md', 'utf8');
+            const { owner, repo } = context.repo;
+            const issue_number = context.issue.number;
+            const comments = await github.paginate(github.rest.issues.listComments, { owner, repo, issue_number, per_page: 100 });
+            const existing = comments.find(c => c.body && c.body.startsWith(marker));
+            if (existing) {
+              await github.rest.issues.updateComment({ owner, repo, comment_id: existing.id, body });
+            } else {
+              await github.rest.issues.createComment({ owner, repo, issue_number, body });
+            }
+
+      # Fail-closed, same shape as trivy.yml: a scan that did not complete is a
+      # violation; ENFORCE_GATE=false turns a violation into a warning.
+      - name: Gate
+        if: ${{ always() }}
+        env:
+          SCAN_OUTCOME: ${{ steps.scan.outcome }}
+          SUMMARY_OUTCOME: ${{ steps.summary.outcome }}
+          FINDINGS: ${{ steps.summary.outputs.findings }}
+        run: |
+          violation=0
+          reason=""
+          if [ "$SCAN_OUTCOME" != "success" ] || [ "$SUMMARY_OUTCOME" != "success" ]; then
+            violation=1
+            reason="gitleaks scan did not complete successfully (scan: $SCAN_OUTCOME, summary: $SUMMARY_OUTCOME) — treated as a policy violation (fail-closed)."
+          elif [ "${FINDINGS:-0}" -ge 1 ]; then
+            violation=1
+            reason="gitleaks: $FINDINGS new secret(s) found. See the PR comment / job summary (values are redacted)."
+          fi
+          if [ "$violation" -eq 0 ]; then
+            echo "gitleaks policy satisfied (no new secrets)."
+            exit 0
+          fi
+          if [ "$ENFORCE_GATE" = "true" ]; then
+            echo "::error::$reason"
+            exit 1
+          fi
+          echo "::warning::[report-only] $reason"
+          exit 0
+
+      # ---- Default-branch notification (never from PR runs) ------------------
+      # No weekly Google Chat message from this workflow: the one message per
+      # repo comes from trivy.yml. A failed default-branch or weekly run pages.
+      - name: Page GoAlert on default-branch failure
+        if: ${{ failure() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.event_name == 'push') }}
+        env:
+          GOALERT_URL: ${{ secrets.GOALERT_SECURITY_URL }}
+          REPO: ${{ github.repository }}
+          BRANCH: ${{ github.ref_name }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [ -z "$GOALERT_URL" ]; then
+            echo "::notice::GOALERT_SECURITY_URL is not set — skipping the GoAlert page."
+            exit 0
+          fi
+          # No -L on purpose: while the public Pomerium route is not active the
+          # SSO gate answers 302, which is NOT a delivered page. `curl -f` treats
+          # 3xx as success, so check the status explicitly: only 2xx passes.
+          code=$(curl -sS -o /dev/null -w '%{http_code}' -X POST "$GOALERT_URL" --data-urlencode "summary=gitleaks scan failed on ${REPO}@${BRANCH}" --data-urlencode "details=A new secret, or a broken scan, on the default branch. Run: ${RUN_URL}" --data-urlencode "dedup=security-scan-gitleaks-${REPO}") || code="000"
+          case "$code" in
+            2??) echo "GoAlert notified (HTTP $code)." ;;
+            *)   echo "::error::GoAlert returned HTTP $code (expected 2xx) — page not delivered."; exit 1 ;;
+          esac

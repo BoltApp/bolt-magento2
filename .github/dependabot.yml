@@ -1,0 +1,89 @@
+version: 2
+
+# Dependency scanning + automated upgrades. Replaces Snyk. Weekly (Mon 10:00
+# IST), grouped, capped at 5 open PRs per ecosystem so updates cannot flood the
+# queue. Security updates (Dependabot alerts) are enabled in repo settings.
+#
+# NOT configured: `composer`. This repo is a Magento 2 module consumed via
+# Composer by merchants' stores, so it ships no composer.lock (it is gitignored
+# on purpose) and its `magento/*` requirements resolve from the authenticated
+# repo.magento.com registry, which Dependabot cannot reach. Without a lockfile
+# there is nothing for Dependabot (or Trivy) to pin or audit; the effective PHP
+# dependency set is owned by each installing store. The only direct non-Magento
+# runtime dependency is `bugsnag/bugsnag` (^3.4).
+
+updates:
+  # ---------------------------------------------------------------------------
+  # npm — root package.json / package-lock.json. Dev tooling only (eslint,
+  # eslint-plugin-html, husky); nothing here ships to merchants.
+  # ---------------------------------------------------------------------------
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "10:00"
+      timezone: "Asia/Kolkata"
+    open-pull-requests-limit: 5
+    labels:
+      - "dependencies"
+      - "security"
+    commit-message:
+      prefix: "chore(deps)"
+      prefix-development: "chore(deps-dev)"
+    groups:
+      npm-production:
+        dependency-type: "production"
+        update-types:
+          - "minor"
+          - "patch"
+      npm-development:
+        dependency-type: "development"
+        update-types:
+          - "minor"
+          - "patch"
+
+  # ---------------------------------------------------------------------------
+  # Docker — the CI/dev images under operations/docker/<php-version>/Dockerfile
+  # (base images: cimg/php, circleci/php legacy). Covers every Dockerfile in
+  # the tree.
+  # ---------------------------------------------------------------------------
+  - package-ecosystem: "docker"
+    directories:
+      - "**/*"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "10:00"
+      timezone: "Asia/Kolkata"
+    open-pull-requests-limit: 5
+    labels:
+      - "dependencies"
+      - "docker"
+    commit-message:
+      prefix: "chore(docker)"
+    groups:
+      docker:
+        patterns:
+          - "*"
+
+  # ---------------------------------------------------------------------------
+  # GitHub Actions — scans .github/workflows for action version bumps.
+  # ---------------------------------------------------------------------------
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "10:00"
+      timezone: "Asia/Kolkata"
+    open-pull-requests-limit: 5
+    labels:
+      - "dependencies"
+      - "ci"
+    commit-message:
+      prefix: "chore(actions)"
+    groups:
+      github-actions:
+        patterns:
+          - "*"

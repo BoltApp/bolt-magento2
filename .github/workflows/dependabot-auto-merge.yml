@@ -1,0 +1,49 @@
+name: dependabot-auto-merge
+
+# Enables GitHub's native auto-merge on qualifying Dependabot PRs. The PR still
+# merges ONLY after all required status checks pass (configured in branch
+# protection), so this never bypasses CI.
+#
+# Qualifying updates:
+#   - github-actions patch OR minor ONLY.
+#
+# Scope is deliberately limited to the github-actions ecosystem. A patch
+# release is the classic shape of a compromised-maintainer supply-chain attack:
+# it looks routine, the test suite will not notice a postinstall script or an
+# exfiltration call in a transitive dependency, and auto-merge would land it on
+# master with nobody having looked. github-actions updates are the safe
+# exception because every action is pinned to a full commit SHA, so Dependabot's
+# bump is a review of a specific, immutable commit. All other ecosystems
+# require a human to merge.
+#
+# Prerequisites (repo settings, cannot live in this file):
+#   - Settings -> General -> "Allow auto-merge" enabled
+#   - Branch protection on master requires status checks (ci, trivy, semgrep, ...)
+
+on: pull_request
+
+permissions: {}
+
+jobs:
+  auto-merge:
+    runs-on: ubuntu-24.04
+    if: ${{ github.actor == 'dependabot[bot]' }}
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Fetch Dependabot metadata
+        id: meta
+        uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Enable auto-merge for qualifying updates
+        if: >-
+          steps.meta.outputs.package-ecosystem == 'github-actions' &&
+          (steps.meta.outputs.update-type == 'version-update:semver-patch' ||
+           steps.meta.outputs.update-type == 'version-update:semver-minor')
+        run: gh pr merge --auto --squash "$PR_URL"
+        env:
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

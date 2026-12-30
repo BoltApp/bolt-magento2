@@ -1,0 +1,293 @@
+name: semgrep
+
+# SAST via Semgrep OSS. Replaces Snyk Code. CodeQL is not an option: it needs
+# GitHub Advanced Security (a paid add-on) to run on a private repo. Semgrep OSS
+# runs fully self-contained: the community rulesets ship in the official image,
+# so there is NO account, NO SEMGREP_APP_TOKEN and NO external service involved
+# (nothing leaves CI). Like the Trivy workflow, it enforces in-PR via the build
+# exit code + a sticky comment rather than the Security tab.
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+  schedule:
+    # Weekly, Monday 04:30 UTC == 10:00 Asia/Kolkata (IST daytime).
+    - cron: "30 4 * * 1"
+
+permissions: {}
+
+# The pre-existing master backlog is masked with Semgrep's native
+# `--baseline-commit`: on a PR it scans the base and the head and reports only
+# findings the PR INTRODUCES, so enforcing from day one does not turn PRs red
+# for the existing backlog. On push to master the baseline is the previous
+# commit; on schedule/dispatch there is no baseline (full scan, report-only).
+#
+# ENFORCE_GATE is a kill-switch, default "true" (enforce new findings). Set it to
+# "false" to make everything report-only in an emergency.
+env:
+  ENFORCE_GATE: "true"
+
+concurrency:
+  group: semgrep-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  semgrep:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      pull-requests: write # post the findings comment
+    # The official Semgrep OSS image bundles the CLI and the community rules —
+    # no install step, no network fetch of rules at runtime, no account.
+    container:
+      image: semgrep/semgrep:1.97.0@sha256:a265d09a9ca712e6624aca09056304ce4314a695b7028d65c041dd53fd44c700
+    steps:
+      # fetch-depth: 0 — `--baseline-commit` needs the base commit and history
+      # present to diff against.
+      - name: Checkout
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # Community rulesets (curated, no account needed), matched to the
+      # languages in this repo:
+      #   p/php              — PHP rules (Magento 2 module: Model/, Helper/, Controller/, …)
+      #   p/javascript       — JS rules (checkout / admin frontend under view/)
+      #   p/docker           — Dockerfile rules (operations/docker/*/Dockerfile)
+      # exit-code 0 here so the comment + Gate below always run; the pass/fail
+      # decision is made by the Gate step, mirroring the Trivy workflow.
+      # Path exclusions (vendored/generated code, dev tooling) live in
+      # `.semgrepignore`, which `semgrep scan .` reads automatically.
+      - name: Semgrep scan (JSON)
+        id: scan
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE_SHA: ${{ github.event.before }}
+        run: |
+          # git runs as a different uid inside the container than the checkout —
+          # mark the workspace safe so --baseline-commit's git ops don't abort.
+          git config --global --add safe.directory "$GITHUB_WORKSPACE" || true
+
+          # Pick the baseline: PR -> merge base; push -> previous commit;
+          # otherwise none (full scan, report-only via the Gate).
+          BASELINE_SHA=""
+          case "$EVENT_NAME" in
+            pull_request) BASELINE_SHA="$PR_BASE_SHA" ;;
+            push)         BASELINE_SHA="$PUSH_BEFORE_SHA" ;;
+          esac
+
+          BASELINE_ARGS=""
+          USE_BASELINE=false
+          if [ -n "$BASELINE_SHA" ] && [ "$BASELINE_SHA" != "0000000000000000000000000000000000000000" ]; then
+            git cat-file -e "${BASELINE_SHA}^{commit}" 2>/dev/null || git fetch --no-tags origin "$BASELINE_SHA" 2>/dev/null || true
+            if git cat-file -e "${BASELINE_SHA}^{commit}" 2>/dev/null; then
+              BASELINE_ARGS="--baseline-commit $BASELINE_SHA"
+              USE_BASELINE=true
+            else
+              echo "::warning::baseline commit $BASELINE_SHA not reachable — running a full scan (report-only)."
+            fi
+          fi
+          echo "use_baseline=$USE_BASELINE" >> "$GITHUB_OUTPUT"
+          echo "Baseline: USE_BASELINE=$USE_BASELINE SHA=${BASELINE_SHA:-<none>}"
+
+          rc=0
+
+          # shellcheck disable=SC2086
+          semgrep scan \
+            --config p/default \
+            --config p/php \
+            --config p/javascript \
+            --config p/docker \
+            --config p/owasp-top-ten \
+            --config p/secrets \
+            $BASELINE_ARGS \
+            --error \
+            --json \
+            --output semgrep-results.json \
+            --metrics off \
+            . || rc=$?
+          echo "exit_code=$rc" >> "$GITHUB_OUTPUT"
+          # 0 = clean, 1 = findings (--error). Anything else (2 = fatal error,
+          # 7 = invalid config, ...) means the scan did NOT complete, even if a
+          # JSON file with empty `results` was written: fail here so the Gate
+          # fails closed and the default-branch page fires.
+          if [ "$rc" -ne 0 ] && [ "$rc" -ne 1 ]; then
+            echo "::error::Semgrep exited with code $rc — the scan did not complete (only 0 and 1 are results)."
+            exit "$rc"
+          fi
+
+      - name: Build summary
+        id: summary
+        if: ${{ always() }}
+        env:
+          USE_BASELINE: ${{ steps.scan.outputs.use_baseline }}
+          SCAN_OUTCOME: ${{ steps.scan.outcome }}
+          SCAN_EXIT: ${{ steps.scan.outputs.exit_code }}
+        run: |
+          # Reviewer-facing fail-closed: if the scan step did not succeed (an exit
+          # code other than 0/1 — e.g. 7 = invalid rule config, where Semgrep
+          # still writes a JSON with empty `results`) or left no JSON, do NOT diff
+          # it and claim "no new findings". Write a "Scan incomplete" verdict so
+          # the sticky comment replaces any stale ✅ from an earlier run, and fail
+          # this step so the Gate stays fail-closed.
+          if [ "$SCAN_OUTCOME" != "success" ] || [ ! -s semgrep-results.json ]; then
+            {
+              echo "## Semgrep SAST results"
+              echo ""
+              echo "❌ **Scan incomplete** — the Semgrep scan step finished with outcome \`$SCAN_OUTCOME\` (exit code \`${SCAN_EXIT:-unknown}\`; only 0 and 1 are results)$( [ -s semgrep-results.json ] || echo ', and no results file was produced'). There is nothing to compare against the baseline, so this check fails (fail-closed). See the job log."
+            } > semgrep-summary.md
+            cat semgrep-summary.md >> "$GITHUB_STEP_SUMMARY"
+            echo "::error::Semgrep scan incomplete (scan step outcome: $SCAN_OUTCOME, exit code: ${SCAN_EXIT:-unknown}) — no result to report."
+            exit 1
+          fi
+
+          # With --baseline-commit the JSON already contains ONLY findings the
+          # PR/push introduces; without a baseline it is the full backlog and the
+          # Gate treats the run as report-only.
+          err=$(jq '[.results[]? | select(.extra.severity=="ERROR")] | length' semgrep-results.json)
+          warn=$(jq '[.results[]? | select(.extra.severity=="WARNING")] | length' semgrep-results.json)
+          info=$(jq '[.results[]? | select(.extra.severity=="INFO")] | length' semgrep-results.json)
+          {
+            echo "err=$err"
+            echo "warn=$warn"
+            echo "info=$info"
+          } >> "$GITHUB_OUTPUT"
+          {
+            if [ "$USE_BASELINE" = "true" ]; then
+              echo "## Semgrep SAST results (new vs baseline)"
+              echo ""
+              echo "Fails when **ERROR ≥ 1 among findings this change introduces** (\`--baseline-commit\`); the pre-existing backlog is masked."
+            else
+              echo "## Semgrep SAST results (full scan — report-only)"
+              echo ""
+              echo "No diff baseline for this event, so this is a full-tree scan of the existing backlog and does **not** fail the check."
+            fi
+            echo ""
+            echo "| Severity | Count |"
+            echo "| --- | --- |"
+            echo "| ERROR | $err |"
+            echo "| WARNING | $warn |"
+            echo "| INFO | $info |"
+            echo ""
+            if [ "$USE_BASELINE" != "true" ]; then
+              echo "ℹ️ Report-only (no baseline for this event)."
+            elif [ "$err" -ge 1 ]; then
+              if [ "$ENFORCE_GATE" = "true" ]; then
+                echo "❌ **New ERROR findings introduced — this check fails.**"
+              else
+                echo "⚠️ **New ERROR findings introduced — report-only mode (\`ENFORCE_GATE=false\`); not failing.**"
+              fi
+            else
+              echo "✅ No new ERROR findings vs baseline."
+            fi
+            echo ""
+            echo "<details><summary>Findings table</summary>"
+            echo ""
+            echo '```'
+            jq -r '.results[]? | "[\(.extra.severity)] \(.check_id)\n  \(.path):\(.start.line)  \(.extra.message // "" | gsub("\n";" ") | .[0:160])"' semgrep-results.json | head -200
+            echo '```'
+            echo "</details>"
+          } > semgrep-summary.md
+          cat semgrep-summary.md >> "$GITHUB_STEP_SUMMARY"
+
+      # Sticky comment via actions/github-script (GitHub-owned, so it passes repos
+      # that restrict third-party actions). Finds the previous comment by its
+      # hidden marker and updates it in place, else creates one.
+      # continue-on-error: on a fork PR the GITHUB_TOKEN is read-only, so this
+      # 403s. Without this it would fail the job BEFORE the Gate runs and lose
+      # the actual verdict — let the comment fail softly; the Gate is the source
+      # of truth.
+      - name: Comment on PR
+        if: ${{ always() && github.event_name == 'pull_request' && hashFiles('semgrep-summary.md') != '' }}
+        continue-on-error: true
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8.0.0
+        with:
+          script: |
+            const fs = require('fs');
+            const marker = '<!-- sticky-comment:semgrep -->';
+            const body = marker + '\n' + fs.readFileSync('semgrep-summary.md', 'utf8');
+            const { owner, repo } = context.repo;
+            const issue_number = context.issue.number;
+            const comments = await github.paginate(github.rest.issues.listComments, { owner, repo, issue_number, per_page: 100 });
+            const existing = comments.find(c => c.body && c.body.startsWith(marker));
+            if (existing) {
+              await github.rest.issues.updateComment({ owner, repo, comment_id: existing.id, body });
+            } else {
+              await github.rest.issues.createComment({ owner, repo, issue_number, body });
+            }
+
+      # Final gate. `if: always()` and treat a missing/failed summary as a
+      # violation, so a crashed scan can never silently pass the required check
+      # (same reasoning as the Trivy Gate). ENFORCE_GATE controls only the final
+      # action: "true" exits 1 on a violation; "false" (report-only) logs a
+      # warning and exits 0. Detection is identical in both modes.
+      - name: Gate
+        if: ${{ always() }}
+        env:
+          SCAN_OUTCOME: ${{ steps.scan.outcome }}
+          SUMMARY_OUTCOME: ${{ steps.summary.outcome }}
+          USE_BASELINE: ${{ steps.scan.outputs.use_baseline }}
+          ERR: ${{ steps.summary.outputs.err }}
+        run: |
+          violation=0
+          reason=""
+          if [ "$SCAN_OUTCOME" != "success" ] || [ "$SUMMARY_OUTCOME" != "success" ]; then
+            violation=1
+            reason="Semgrep scan did not complete successfully (scan step: $SCAN_OUTCOME, summary step: $SUMMARY_OUTCOME) — treated as a policy violation (fail-closed)."
+          elif [ "$USE_BASELINE" != "true" ]; then
+            # Full-tree scan (schedule/dispatch/unreachable base) = the whole
+            # backlog; never fail on it, just report.
+            echo "No diff baseline for this event — full scan is report-only. ERROR=$ERR."
+            exit 0
+          else
+            echo "New ERROR findings=$ERR"
+            if [ "$ERR" -ge 1 ]; then
+              violation=1
+              reason="Semgrep: $ERR new ERROR finding(s) introduced vs baseline (limit 0). See the PR comment / job summary."
+            fi
+          fi
+
+          if [ "$violation" -eq 0 ]; then
+            echo "Semgrep policy satisfied."
+            exit 0
+          fi
+
+          if [ "$ENFORCE_GATE" = "true" ]; then
+            echo "::error::$reason"
+            exit 1
+          fi
+          echo "::warning::[report-only] $reason"
+          echo "ENFORCE_GATE is \"false\" — reporting the violation without failing the check."
+          exit 0
+
+      # ---- Default-branch notifications (never from PR runs) -----------------
+      # Page GoAlert when a default-branch scan FAILS (push to the default branch
+      # or the weekly schedule): the Gate found new enforced findings, or the
+      # scan itself broke. Needs the GOALERT_SECURITY_URL secret: a GoAlert
+      # "Generic API" integration-key URL
+      # (https://goalert.bolt.me/api/v2/generic/incoming?token=...). Skips when unset.
+      # dedup keeps one open alert per repo+workflow instead of one per run.
+      - name: Page GoAlert on default-branch failure
+        if: ${{ failure() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.event_name == 'push') }}
+        env:
+          GOALERT_URL: ${{ secrets.GOALERT_SECURITY_URL }}
+          REPO: ${{ github.repository }}
+          BRANCH: ${{ github.ref_name }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [ -z "$GOALERT_URL" ]; then
+            echo "::notice::GOALERT_SECURITY_URL is not set — skipping the GoAlert page."
+            exit 0
+          fi
+          # No -L on purpose: while the public Pomerium route is not active the
+          # SSO gate answers 302, which is NOT a delivered page. `curl -f` treats
+          # 3xx as success, so check the status explicitly: only 2xx passes.
+          code=$(curl -sS -o /dev/null -w '%{http_code}' -X POST "$GOALERT_URL" --data-urlencode "summary=Semgrep scan failed on ${REPO}@${BRANCH}" --data-urlencode "details=New enforced findings or a broken scan on the default branch. Run: ${RUN_URL}" --data-urlencode "dedup=security-scan-semgrep-${REPO}") || code="000"
+          case "$code" in
+            2??) echo "GoAlert notified (HTTP $code)." ;;
+            *)   echo "::error::GoAlert returned HTTP $code (expected 2xx) — page not delivered."; exit 1 ;;
+          esac
