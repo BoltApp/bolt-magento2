@@ -13,6 +13,17 @@
 # Requires Trivy (the version pinned in the workflow) and jq on PATH.
 set -euo pipefail
 
+# Regenerate ONLY on the default branch: a baseline regenerated on a feature
+# branch grandfathers that branch's own findings (trivy.yml warns on any PR
+# that adds fingerprints). ALLOW_NON_DEFAULT_BRANCH=1 overrides (initial rollout only).
+DEFAULT_BRANCH="master"
+cur="$(git rev-parse --abbrev-ref HEAD)"
+if [ "$cur" != "$DEFAULT_BRANCH" ] && [ "${ALLOW_NON_DEFAULT_BRANCH:-}" != "1" ]; then
+  echo "error: regenerate .trivy-baseline only on '$DEFAULT_BRANCH' (current branch: '$cur')." >&2
+  echo "       Set ALLOW_NON_DEFAULT_BRANCH=1 to override (initial rollout only)." >&2
+  exit 1
+fi
+
 TRIVY_VERSION_EXPECTED="0.71.2"
 have="$(trivy --version 2>/dev/null | awk '/^Version:/{print $2}')"
 if [ "$have" != "$TRIVY_VERSION_EXPECTED" ]; then

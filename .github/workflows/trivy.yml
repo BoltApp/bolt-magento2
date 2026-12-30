@@ -180,6 +180,36 @@ jobs:
           } > summary.md
           cat summary.md >> "$GITHUB_STEP_SUMMARY"
 
+      # Baseline hygiene: .trivy-baseline is regenerated ONLY on the default
+      # branch (gen-trivy-baseline.sh refuses elsewhere). A PR that ADDS
+      # fingerprints is grandfathering findings it introduces — flagged for
+      # reviewers in the sticky comment, not failed (the initial rollout PR
+      # legitimately creates the file, and the file may not exist on base).
+      - name: Baseline growth check
+        if: ${{ always() && github.event_name == 'pull_request' && hashFiles('summary.md') != '' }}
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          code=$(curl -sS -o base.baseline -w '%{http_code}' \
+            -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github.raw" \
+            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/contents/.trivy-baseline?ref=$BASE_SHA") || code="000"
+          if [ "$code" = "404" ]; then echo "No .trivy-baseline on the base branch — new file, nothing to compare."; exit 0; fi
+          if [ "$code" != "200" ]; then echo "::notice::Could not read the base .trivy-baseline (HTTP $code) — skipping the growth check."; exit 0; fi
+          grep -v '^#' base.baseline | grep -v '^$' | LC_ALL=C sort > base.baseline.keys
+          grep -v '^#' .trivy-baseline | grep -v '^$' | LC_ALL=C sort > head.baseline.keys
+          added=$(LC_ALL=C comm -13 base.baseline.keys head.baseline.keys | wc -l | tr -d ' ')
+          removed=$(LC_ALL=C comm -23 base.baseline.keys head.baseline.keys | wc -l | tr -d ' ')
+          echo ".trivy-baseline vs base: +$added / -$removed fingerprint(s)"
+          if [ "$added" -gt 0 ]; then
+            echo "::warning file=.trivy-baseline::This PR adds $added fingerprint(s) to .trivy-baseline. Baselines are regenerated only on the default branch; adding lines in a PR grandfathers findings the PR introduces. Reviewers: treat as a red flag."
+            {
+              echo ""
+              echo "⚠️ **Baseline grew:** this PR adds $added fingerprint(s) to \`.trivy-baseline\` (removes $removed). Baselines are regenerated only on the default branch; a PR that adds lines is grandfathering its own findings. Reviewers: treat as a red flag."
+            } | tee -a summary.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+
       # Sticky comment via actions/github-script (GitHub-owned, so it passes repos
       # that restrict third-party actions). Finds the previous comment by its
       # hidden marker and updates it in place, else creates one.
