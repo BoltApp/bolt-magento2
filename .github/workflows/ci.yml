@@ -60,10 +60,10 @@ jobs:
           --health-cmd="mysqladmin ping --silent"
           --health-interval=10s --health-timeout=5s --health-retries=10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Log in to Docker Hub
-        uses: docker/login-action@v3
+        uses: docker/login-action@v4
         with:
           username: ${{ secrets.GHA_DOCKER_USER }}
           password: ${{ secrets.GHA_DOCKER_PASSWORD }}
@@ -106,10 +106,10 @@ jobs:
           --health-cmd="mysqladmin ping --silent"
           --health-interval=10s --health-timeout=5s --health-retries=10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Log in to Docker Hub
-        uses: docker/login-action@v3
+        uses: docker/login-action@v4
         with:
           username: ${{ secrets.GHA_DOCKER_USER }}
           password: ${{ secrets.GHA_DOCKER_PASSWORD }}
@@ -132,7 +132,7 @@ jobs:
 
       - name: Upload artifacts
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: artifacts-${{ matrix.php_version }}-${{ matrix.magento_version }}
           path: artifacts
@@ -174,7 +174,7 @@ jobs:
     steps:
       # Test/scripts/* expect the plugin and Magento as sibling `project/` and
       # `magento/` directories, as on CircleCI.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           path: project
 
@@ -187,7 +187,7 @@ jobs:
           tools: composer:v2
 
       - name: Cache Composer downloads
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.cache/composer
           key: composer-magento-${{ env.MAGENTO_VERSION }}-php85
@@ -209,7 +209,7 @@ jobs:
 
       - name: Upload artifacts
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: artifacts-php85-${{ env.MAGENTO_VERSION }}
           path: project/artifacts
