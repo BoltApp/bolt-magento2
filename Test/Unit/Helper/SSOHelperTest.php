@@ -178,6 +178,35 @@ class SSOHelperTest extends BoltTestCase
     }
 
     /**
+     * @test
+     *
+     * @covers ::exchangeToken
+     */
+    #[Test]
+    public function exchangeToken_encodesParameters_soCodeAndScopeCannotInjectFields()
+    {
+        $store = $this->createMock(Store::class);
+        $store->method('getId')->willReturn(1);
+        $this->storeManager->method('getStore')->willReturn($store);
+        $this->configHelper->method('getApiKey')->willReturn('test api key');
+        $dataObject = $this->createPartialMockWithMethods(DataObject::class, ['setDynamicApiUrl', 'setApiKey', 'setApiData', 'setContentType']);
+        $dataObject->expects(static::once())->method('setApiData')->with(
+            'grant_type=authorization_code&code=abc%26client_id%3Devil&scope=openid+email%26grant_type%3Dpassword&client_id=clientid&client_secret=client%2Bsecret'
+        );
+        $this->dataObjectFactory->method('create')->willReturn($dataObject);
+        $request = $this->createMock(Request::class);
+        $this->apiHelper->method('buildRequest')->willReturn($request);
+        $response = $this->createPartialMockWithMethods(Response::class, ['getResponse']);
+        $response->method('getResponse')->willReturn(['access_token' => 'token']);
+        $this->apiHelper->method('sendRequest')->willReturn($response);
+        TestHelper::invokeMethod(
+            $this->currentMock,
+            'exchangeToken',
+            ['abc&client_id=evil', 'openid email&grant_type=password', 'clientid', 'client+secret']
+        );
+    }
+
+    /**
      * Data provider for {@see exchangeToken_returnsCorrectValue_forAllCases}
      *
      * @return array
