@@ -74,12 +74,13 @@ trait ReceivedUrlTrait
         // phpcs:ignore
         $signature = base64_decode($boltSignature);
 
-        $signingSecret = $this->configHelper->getSigningSecret($storeId);
+        $signingSecret = (string)$this->configHelper->getSigningSecret($storeId);
 
         $hashBoltPayloadWithKey = hash_hmac('sha256', (string)$boltPayload, $signingSecret, true);
         $hash = base64_encode($hashBoltPayloadWithKey);
 
-        if ($signature === $hash) {
+        // An HMAC keyed with an empty secret can be computed by anyone, so fail closed without one.
+        if ($signingSecret !== '' && $signature === $hash) {
             try {
                 // phpcs:ignore
                 $payload = base64_decode($boltPayload);
@@ -88,6 +89,14 @@ trait ReceivedUrlTrait
 
                 /** @var Order $order */
                 $order = $this->getOrderByIncrementId($incrementId);
+
+                // store_id comes from the request, not the signed payload, so it only picked the key.
+                // Accept the payload only if that key belongs to the order's own store.
+                if ((int)$order->getStoreId() !== (int)$storeId) {
+                    throw new LocalizedException(
+                        __('Order %1 does not belong to store %2', $incrementId, $storeId)
+                    );
+                }
 
                 /** @var Quote $quote */
                 $quote = $this->getQuoteById($order->getQuoteId());

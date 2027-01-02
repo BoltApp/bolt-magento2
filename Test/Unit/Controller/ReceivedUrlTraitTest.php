@@ -128,7 +128,8 @@ class ReceivedUrlTraitTest extends BoltTestCase
         $this->deciderMock = $this->createMock(\Bolt\Boltpay\Helper\FeatureSwitch\Decider::class);
         $this->cartHelper->method('getFeatureSwitchDeciderHelper')->willReturn($this->deciderMock);
         $this->quote = $this->createPartialMockWithMethods(Quote::class, ['getId']);
-        $this->order = $this->createPartialMockWithMethods(Order::class, ['getId', 'getIncrementId', 'getStatus', 'getState', 'getPayment', 'addStatusHistoryComment', 'save']);
+        $this->order = $this->createPartialMockWithMethods(Order::class, ['getId', 'getIncrementId', 'getStatus', 'getState', 'getPayment', 'addStatusHistoryComment', 'save', 'getStoreId']);
+        $this->order->method('getStoreId')->willReturn(self::STORE_ID);
         $this->paymentMock = $this->createMock(\Magento\Sales\Model\Order\Payment::class);
         $this->cache = $this->createMock(CacheInterface::class);
         $this->serialize = $this->createMock(Serialize::class);
