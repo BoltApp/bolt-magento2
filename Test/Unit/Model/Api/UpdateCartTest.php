@@ -443,7 +443,7 @@ class UpdateCartTest extends BoltTestCase
     #[Test]
     public function execute_validateQuoteFail_returnFalse()
     {
-        $this->initCurrentMock(['validateQuote']);
+        $this->initCurrentMock(['validateQuote', 'preProcessWebhook']);
         $exception = new BoltException(
             __(sprintf('The cart reference [%s] cannot be found.', self::IMMUTABLE_QUOTE_ID)),
             null,
@@ -452,6 +452,8 @@ class UpdateCartTest extends BoltTestCase
         $this->currentMock->expects(self::once())->method('validateQuote')
             ->with(self::IMMUTABLE_QUOTE_ID)
             ->willThrowException($exception);
+        // The request is verified before the missing cart is reported
+        $this->currentMock->expects(self::once())->method('preProcessWebhook')->with();
 
         $requestCart = $this->getRequestCart();
 

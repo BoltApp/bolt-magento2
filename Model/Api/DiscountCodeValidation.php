@@ -62,7 +62,6 @@ class DiscountCodeValidation extends UpdateCartCommon implements DiscountCodeVal
     public function validate()
     {
         $this->logHelper->addInfoLog('[-= Validate discount request =-]');
-        $this->logHelper->addInfoLog(file_get_contents('php://input'));
         try {
             list($result, $immutableQuote) = $this->handleRequest();
             $this->sendSuccessResponse($result, $immutableQuote);
@@ -152,13 +151,22 @@ class DiscountCodeValidation extends UpdateCartCommon implements DiscountCodeVal
 
         $this->requestArray = $requestArray;
 
-        $result = $this->validateQuote($immutableQuoteId);
+        try {
+            $result = $this->validateQuote($immutableQuoteId);
+        } catch (\Exception $e) {
+            // Verify against the current store before saying whether the cart exists.
+            // validateQuote can also throw NoSuchEntityException for an inactive parent quote.
+            $this->preProcessWebhook();
+            throw $e;
+        }
 
         list($parentQuote, $immutableQuote) = $result;
 
         $storeId = $parentQuote->getStoreId();
 
         $this->preProcessWebhook($storeId);
+        // Log the payload, which holds customer details, only once the request is known to come from Bolt.
+        $this->logHelper->addInfoLog(json_encode($request));
 
         $parentQuote->getStore()->setCurrentCurrencyCode($parentQuote->getQuoteCurrencyCode());
 

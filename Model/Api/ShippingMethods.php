@@ -425,6 +425,8 @@ class ShippingMethods implements ShippingMethodsInterface
         $immutableQuoteId = $this->cartHelper->getImmutableQuoteIdFromBoltCartArray($cart);
         $immutableQuote = $this->getQuoteById($immutableQuoteId);
         if (!$immutableQuote) {
+            // Verify against the current store before saying whether the quote exists.
+            $this->preprocessHook(null);
             throw new BoltException(
                 __('Unknown quote id: %1.', $immutableQuoteId),
                 null,
