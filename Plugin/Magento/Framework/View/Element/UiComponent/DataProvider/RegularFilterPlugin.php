@@ -91,13 +91,13 @@ class RegularFilterPlugin
                     }
                     if ($paymentMethod['type'] == self::BOLT_PAYMENT_METHOD_TYPE) {
                         //bolt payment method where statement
-                        $where .= '(main_table.payment_method = "'. Payment::METHOD_CODE . '"' .
+                        $where .= '(' . $collectionAdapter->quoteInto('main_table.payment_method = ?', Payment::METHOD_CODE) .
                             ' AND ('. $collectionAdapter->quoteInto('LOWER(payment.additional_data) like ?', '%' . $paymentMethod['code'] . '%') .
                             ' OR '. $collectionAdapter->quoteInto('LOWER(payment.additional_information) like ?', '%' . $paymentMethod['code'] . '%') .
                             ' OR '. $collectionAdapter->quoteInto('LOWER(payment.cc_type) = ?', $paymentMethod['code']) .'))';
                     } else {
                         //default payment method where statement
-                        $where .= '(main_table.payment_method = "'. $paymentMethod['code'] .'")';
+                        $where .= '(' . $collectionAdapter->quoteInto('main_table.payment_method = ?', $paymentMethod['code']) . ')';
                     }
                 }
                 $collectionSelect->where($where);
