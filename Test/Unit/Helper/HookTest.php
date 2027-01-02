@@ -255,6 +255,10 @@ class HookTest extends BoltTestCase
         return [
             ['hmacHeader' => self::CORRECT_HMAC, 'expectedResult' => true],
             ['hmacHeader' => self::INCORRECT_HMAC, 'expectedResult' => false],
+            ['hmacHeader' => false, 'expectedResult' => false],
+            ['hmacHeader' => true, 'expectedResult' => false],
+            ['hmacHeader' => null, 'expectedResult' => false],
+            ['hmacHeader' => '', 'expectedResult' => false],
         ];
     }
 
