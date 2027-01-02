@@ -26,6 +26,8 @@ use Bolt\Boltpay\Helper\Bugsnag;
 use Bolt\Boltpay\Helper\Config as ConfigHelper;
 use \Magento\Customer\Model\Session as CustomerSession;
 use Bolt\Boltpay\Helper\Geolocation;
+use Magento\Checkout\Model\Session as CheckoutSession;
+use Magento\Framework\App\ObjectManager;
 
 /**
  * Class Prefetch.
@@ -66,6 +68,11 @@ class Prefetch extends Action
     private $geolocation;
 
     /**
+     * @var CheckoutSession
+     */
+    private $checkoutSession;
+
+    /**
      * @param Context $context
      * @param ShippingMethods $shippingMethods
      * @param CartHelper $cartHelper
@@ -73,6 +80,7 @@ class Prefetch extends Action
      * @param ConfigHelper $configHelper
      * @param CustomerSession $customerSession
      * @param Geolocation $geolocation
+     * @param CheckoutSession|null $checkoutSession
      */
     public function __construct(
         Context $context,
@@ -81,9 +89,11 @@ class Prefetch extends Action
         Bugsnag $bugsnag,
         configHelper $configHelper,
         CustomerSession $customerSession,
-        Geolocation $geolocation
+        Geolocation $geolocation,
+        ?CheckoutSession $checkoutSession = null
     ) {
         parent::__construct($context);
+        $this->checkoutSession = $checkoutSession ?: ObjectManager::getInstance()->get(CheckoutSession::class);
         $this->shippingMethods = $shippingMethods;
         $this->cartHelper = $cartHelper;
         $this->bugsnag  = $bugsnag;
@@ -109,6 +119,12 @@ class Prefetch extends Action
             $quote = $this->cartHelper->getQuoteById($quoteId);
 
             if (!$quote) {
+                return;
+            }
+
+            // Only the cart of this browser session is prefetched: the Bolt cart is that cart or a copy of it
+            $sessionQuoteId = $this->checkoutSession->getQuoteId();
+            if (!$sessionQuoteId || !in_array($sessionQuoteId, [$quote->getId(), $quote->getBoltParentQuoteId()])) {
                 return;
             }
 
